@@ -2,13 +2,36 @@ import 'dotenv/config'
 import Database from 'better-sqlite3'
 import { Pool } from 'pg'
 
+const expectedDatabaseName = 'neondb'
+const expectedImportTarget = 'neondb-test'
+
 if (!process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL is required. Refusing to import without explicit PostgreSQL configuration.')
 }
 
+if (process.env.ALLOW_SQLITE_IMPORT !== 'true') {
+  throw new Error('ALLOW_SQLITE_IMPORT=true is required. Refusing to import SQLite data.')
+}
+
+if (process.env.IMPORT_TARGET !== expectedImportTarget) {
+  throw new Error(`IMPORT_TARGET=${expectedImportTarget} is required. Refusing to import SQLite data.`)
+}
+
+let databaseUrl
+try {
+  databaseUrl = new URL(process.env.DATABASE_URL)
+} catch {
+  throw new Error('DATABASE_URL must be a valid PostgreSQL connection URL. Refusing to import SQLite data.')
+}
+
+const databaseName = decodeURIComponent(databaseUrl.pathname.replace(/^\/+/, ''))
+if (databaseName !== expectedDatabaseName) {
+  throw new Error(`DATABASE_URL must target database ${expectedDatabaseName}. Refusing to import SQLite data.`)
+}
+
 const sqlitePath = process.env.SQLITE_IMPORT_PATH || 'data/samvida.db'
 const sqlite = new Database(sqlitePath, { readonly: true, fileMustExist: true })
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined })
+const pool = new Pool({ connectionString: databaseUrl.toString(), ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined })
 const client = await pool.connect()
 
 try {
