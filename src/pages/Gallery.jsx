@@ -1,17 +1,43 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { gallery } from '../data/siteContent.js'
 
 function galleryTargetId(title) {
   return `gallery-${title.toLowerCase().replace(/\s+/g, '-')}`
 }
 
-function CameraScene({ onSelect }) {
-  const uploadedItems = [
-    gallery.items.find((item) => item.title === 'Vedic Practice Session'),
-    gallery.items.find((item) => item.title === 'Vedic chant events'),
-    gallery.items.find((item) => item.title === 'Photo archive'),
-    gallery.items.find((item) => item.title === 'Field reports'),
-  ].filter(Boolean)
+function formatPhotoDate(value) {
+  if (!value) return ''
+  const datePart = String(value).slice(0, 10)
+  const date = new Date(`${datePart}T12:00:00`)
+  return Number.isNaN(date.getTime())
+    ? datePart
+    : date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
+}
+
+function groupGalleryPhotos(photos) {
+  const groups = new Map()
+  photos.forEach((photo) => {
+    const album = String(photo.album || 'General').trim()
+    const key = album.toLowerCase()
+    if (!groups.has(key)) {
+      groups.set(key, {
+        title: album,
+        note: String(photo.caption || '').trim(),
+        image: photo.image,
+        main: photo.image,
+        images: [],
+      })
+    }
+    const group = groups.get(key)
+    if (!group.note && photo.caption) group.note = String(photo.caption).trim()
+    group.images.push(photo)
+  })
+
+  return [...groups.values()]
+}
+
+function CameraScene({ items, onSelect }) {
+  const uploadedItems = items.slice(0, 4)
 
   const handleFanClick = (event) => {
     if (!window.matchMedia('(max-width: 620px)').matches) return
@@ -94,7 +120,31 @@ export default function Gallery() {
   const [selectedGalleryItem, setSelectedGalleryItem] = useState(null)
   const [selectedImage, setSelectedImage] = useState(null)
   const [highlightedGalleryTitle, setHighlightedGalleryTitle] = useState(null)
-  const uploadedItems = gallery.items.filter((item) => item.images?.length > 0)
+  const [serverPhotos, setServerPhotos] = useState([])
+  const [galleryLoading, setGalleryLoading] = useState(true)
+  const [galleryError, setGalleryError] = useState('')
+  const galleryItems = useMemo(() => groupGalleryPhotos(serverPhotos), [serverPhotos])
+  const selectedPhoto = selectedImage?.photo
+  const selectedPhotoTitle = String(selectedPhoto?.title || '').trim()
+  const selectedPhotoCaption = String(selectedPhoto?.caption || '').trim()
+  const selectedPhotoEventDate = selectedPhoto?.event_date
+
+  useEffect(() => {
+    let active = true
+    fetch('/api/content', { cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('Unable to load new gallery photos.')))
+      .then((content) => {
+        if (!Array.isArray(content.gallery)) throw new Error('The gallery response was not valid.')
+        if (active) setServerPhotos(content.gallery)
+      })
+      .catch(() => {
+        if (active) setGalleryError('The gallery could not be loaded. Please refresh the page to try again.')
+      })
+      .finally(() => {
+        if (active) setGalleryLoading(false)
+      })
+    return () => { active = false }
+  }, [])
 
   const selectGalleryItem = (title) => {
     const target = document.getElementById(galleryTargetId(title))
@@ -106,16 +156,39 @@ export default function Gallery() {
     window.setTimeout(() => setHighlightedGalleryTitle(null), highlightDuration)
   }
 
+  const navigatePhoto = (direction) => {
+    const photos = selectedGalleryItem?.images || []
+    if (!photos.length) return
+
+    setSelectedImage((current) => {
+      if (!current) return current
+      const index = (current.index + direction + photos.length) % photos.length
+      return { photo: photos[index], index }
+    })
+  }
+
   useEffect(() => {
     if (!selectedGalleryItem) return undefined
 
     const handleKeyDown = (event) => {
-      if (event.key !== 'Escape') return
-      if (selectedImage) {
-        setSelectedImage(null)
-      } else {
-        setSelectedGalleryItem(null)
+      if (event.key === 'Escape') {
+        if (selectedImage) {
+          setSelectedImage(null)
+        } else {
+          setSelectedGalleryItem(null)
+        }
+        return
       }
+      if (!selectedImage || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
+
+      event.preventDefault()
+      const photos = selectedGalleryItem.images
+      const direction = event.key === 'ArrowLeft' ? -1 : 1
+      setSelectedImage((current) => {
+        if (!current) return current
+        const index = (current.index + direction + photos.length) % photos.length
+        return { photo: photos[index], index }
+      })
     }
 
     document.addEventListener('keydown', handleKeyDown)
@@ -129,14 +202,16 @@ export default function Gallery() {
           <span className="eyebrow">{gallery.eyebrow}</span>
           <h1 style={{ marginTop: '0.85rem' }}>{gallery.title}</h1>
           <p>{gallery.body}</p>
-          <CameraScene onSelect={selectGalleryItem} />
+          <CameraScene items={galleryItems} onSelect={selectGalleryItem} />
         </div>
       </section>
 
       <section className="section">
         <div className="container">
+          {galleryLoading && <p role="status">Loading gallery photos…</p>}
+          {galleryError && <p className="form-message form-message--error" role="status">{galleryError}</p>}
           <div className="gallery-grid" id="gallery-destinations">
-            {gallery.items.map((item) => (
+            {galleryItems.map((item) => (
               <div
                 className={`gallery-destination${highlightedGalleryTitle === item.title ? ' is-highlighted' : ''}`}
                 id={galleryTargetId(item.title)}
@@ -149,7 +224,7 @@ export default function Gallery() {
                   onClick={() => item.images?.length > 0 && setSelectedGalleryItem(item)}
                 >
                   <h2>{item.title}</h2>
-                  <p>{item.note}</p>
+                  {item.note && <p>{item.note}</p>}
                 </button>
               </div>
             ))}
@@ -181,17 +256,17 @@ export default function Gallery() {
               </button>
             </div>
             <div className="gallery-photo-grid">
-              {selectedGalleryItem.images.map((image, index) => (
+              {selectedGalleryItem.images.map((photo, index) => (
                 <button
-                  key={image}
+                  key={`${photo.id || photo.image}-${index}`}
                   className="gallery-photo-button"
                   type="button"
-                  aria-label={`View ${selectedGalleryItem.title} photo ${index + 1}`}
-                  onClick={() => setSelectedImage({ image, index })}
+                  aria-label={`View ${photo.title || selectedGalleryItem.title} photo ${index + 1}`}
+                  onClick={() => setSelectedImage({ photo, index })}
                 >
                   <img
-                    src={image}
-                    alt={`${selectedGalleryItem.title} ${index + 1}`}
+                    src={photo.image}
+                    alt={photo.title || `${selectedGalleryItem.title} ${index + 1}`}
                     loading="lazy"
                   />
                 </button>
@@ -206,7 +281,7 @@ export default function Gallery() {
             className="gallery-lightbox__content"
             role="dialog"
             aria-modal="true"
-            aria-label={`${selectedGalleryItem.title} photo ${selectedImage.index + 1}`}
+            aria-label={selectedPhotoTitle || `${selectedGalleryItem.title} photo ${selectedImage.index + 1}`}
             onClick={(event) => event.stopPropagation()}
           >
             <button
@@ -217,10 +292,41 @@ export default function Gallery() {
             >
               &times;
             </button>
-            <img
-              src={selectedImage.image}
-              alt={`${selectedGalleryItem.title} ${selectedImage.index + 1}`}
-            />
+            <figure className="gallery-lightbox__figure">
+              <img
+                src={selectedPhoto.image}
+                alt={selectedPhotoTitle || `${selectedGalleryItem.title} ${selectedImage.index + 1}`}
+              />
+              {(selectedPhotoTitle || selectedPhotoCaption || selectedPhotoEventDate) && (
+                <figcaption className="gallery-lightbox__caption">
+                  {selectedPhotoTitle && <h2>{selectedPhotoTitle}</h2>}
+                  {selectedPhotoCaption && <p>{selectedPhotoCaption}</p>}
+                  {selectedPhotoEventDate && (
+                    <p><strong>Event date:</strong> {formatPhotoDate(selectedPhotoEventDate)}</p>
+                  )}
+                </figcaption>
+              )}
+            </figure>
+            {selectedGalleryItem.images.length > 1 && (
+              <>
+                <button
+                  className="gallery-lightbox__nav gallery-lightbox__nav--previous"
+                  type="button"
+                  aria-label="Previous photo"
+                  onClick={() => navigatePhoto(-1)}
+                >
+                  ‹
+                </button>
+                <button
+                  className="gallery-lightbox__nav gallery-lightbox__nav--next"
+                  type="button"
+                  aria-label="Next photo"
+                  onClick={() => navigatePhoto(1)}
+                >
+                  ›
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}

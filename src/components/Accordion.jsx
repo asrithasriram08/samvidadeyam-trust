@@ -8,10 +8,10 @@ function PlusIcon() {
   )
 }
 
-export function AccordionItem({ title, children, defaultOpen = false }) {
+export function AccordionItem({ title, children, defaultOpen = false, className = '' }) {
   const [open, setOpen] = useState(defaultOpen)
   return (
-    <div className="accordion-item" data-open={open}>
+    <div className={`accordion-item ${className}`.trim()} data-open={open}>
       <button
         className="accordion-item__trigger"
         aria-expanded={open}

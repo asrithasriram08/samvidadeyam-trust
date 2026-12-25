@@ -11,8 +11,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { v2 as cloudinary } from 'cloudinary'
-import { ensureDatabaseReady, ensureInitialAdmin, getAdminByUsername, getPublicContent, listNews, listEvents, listGallery, createNewsEntry, updateNewsEntry, deleteNewsEntry, createEventEntry, updateEventEntry, deleteEventEntry, createGalleryEntry, deleteGalleryEntry, uploadsDir, pool, usePostgres } from './server/db.js'
-import { sanitizeText, validateNewsInput, validateEventInput, validateGalleryInput, verifyPassword } from './server/auth.js'
+import { ensureDatabaseReady, ensureInitialAdmin, getAdminByUsername, getPublicContent, listNews, listEvents, listGallery, listAnnouncements, createNewsEntry, updateNewsEntry, deleteNewsEntry, createEventEntry, updateEventEntry, deleteEventEntry, createGalleryEntries, updateGalleryEntry, deleteGalleryEntry, deleteGalleryEntries, createAnnouncementEntry, updateAnnouncementEntry, deleteAnnouncementEntry, uploadsDir, pool, usePostgres } from './server/db.js'
+import { sanitizeText, validateNewsInput, validateEventInput, validateGalleryInput, validateAnnouncementInput, verifyPassword } from './server/auth.js'
 import { csrfProtection, csrfTokenEndpoint } from './server/security.js'
 
 const app = express()
@@ -95,15 +95,76 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 8 * 1024 * 1024 },
+  limits: { fileSize: 8 * 1024 * 1024, files: 20, fields: 12 },
   fileFilter: (_req, file, cb) => {
-    if (!file.mimetype.startsWith('image/')) {
-      cb(new Error('Only image uploads are allowed.'))
+    const extension = path.extname(file.originalname).toLowerCase()
+    const supportedTypes = {
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.webp': 'image/webp',
+    }
+    if (supportedTypes[extension] !== file.mimetype) {
+      cb(new Error('Choose a JPG, PNG, or WebP image.'))
       return
     }
     cb(null, true)
   },
 })
+
+function validImageSignature(file) {
+  const buffer = Buffer.alloc(12)
+  let descriptor
+  try {
+    descriptor = fs.openSync(file.path, 'r')
+    const bytesRead = fs.readSync(descriptor, buffer, 0, buffer.length, 0)
+    if (file.mimetype === 'image/jpeg') return bytesRead >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff
+    if (file.mimetype === 'image/png') return bytesRead >= 8 && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    if (file.mimetype === 'image/webp') return bytesRead >= 12 && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP'
+    return false
+  } finally {
+    if (descriptor !== undefined) fs.closeSync(descriptor)
+  }
+}
+
+function requirePersistentImageStorage(_req, res, next) {
+  if (isProduction && !hasCloudinaryConfig) {
+    return res.status(503).json({
+      success: false,
+      message: 'Photo uploads are unavailable until permanent image storage is configured.',
+    })
+  }
+  next()
+}
+
+async function storeUploadedImage(file) {
+  if (hasCloudinaryConfig) {
+    const result = await cloudinary.uploader.upload(file.path, {
+      folder: 'samvida-gallery',
+      resource_type: 'image',
+    })
+    return result.secure_url
+  }
+  return `/uploads/${path.basename(file.path)}`
+}
+
+async function removeStoredImage(imageUrl) {
+  if (!imageUrl) return
+  if (imageUrl.includes('res.cloudinary.com')) {
+    if (!hasCloudinaryConfig) throw new Error('Cloud image storage is not configured.')
+    const publicId = extractCloudinaryPublicId(imageUrl)
+    if (publicId) await cloudinary.uploader.destroy(publicId)
+    return
+  }
+  if (!imageUrl.startsWith('/uploads/')) return
+
+  const uploadsRoot = path.resolve(uploadsDir)
+  const localFile = path.resolve(uploadsRoot, imageUrl.slice('/uploads/'.length))
+  if (!localFile.startsWith(`${uploadsRoot}${path.sep}`)) {
+    throw new Error('Invalid local upload path.')
+  }
+  if (fs.existsSync(localFile)) fs.unlinkSync(localFile)
+}
 
 function extractCloudinaryPublicId(imageUrl) {
   if (!imageUrl || !imageUrl.includes('res.cloudinary.com')) return null
@@ -122,19 +183,6 @@ function extractCloudinaryPublicId(imageUrl) {
   }
 }
 
-async function uploadImageToCloudinary(filePath) {
-  if (!hasCloudinaryConfig) {
-    return null
-  }
-
-  const result = await cloudinary.uploader.upload(filePath, {
-    folder: 'samvida-gallery',
-    resource_type: 'image',
-  })
-
-  return result.secure_url
-}
-
 function isAuthenticated(req, res, next) {
   if (req.session && req.session.admin) return next()
   return res.status(401).json({ success: false, message: 'Unauthorized. Please log in.' })
@@ -151,9 +199,11 @@ app.use(express.static(path.join(process.cwd(), 'dist')))
 app.get('/api/health', (_req, res) => res.json({ ok: true, env: process.env.NODE_ENV || 'development' }))
 
 app.get('/api/content', async (_req, res) => {
+  res.set('Cache-Control', 'no-store')
   try {
     res.json(await getPublicContent())
   } catch (error) {
+    console.error('Public content load failed:', error)
     res.status(500).json({ success: false, message: 'Unable to load public content.' })
   }
 })
@@ -213,22 +263,33 @@ app.post('/api/admin/login', loginLimiter, async (req, res) => {
     return res.status(400).json({ success: false, message: 'Username and password are required.' })
   }
 
-  const admin = await getAdminByUsername(username)
-  if (!admin || !verifyPassword(password, admin.password_hash)) {
-    return res.status(401).json({ success: false, message: 'Invalid username or password.' })
-  }
+  try {
+    const admin = await getAdminByUsername(username)
+    if (!admin || !verifyPassword(password, admin.password_hash)) {
+      return res.status(401).json({ success: false, message: 'Invalid username or password.' })
+    }
 
-  req.session.admin = {
-    id: admin.id,
-    username: admin.username,
-    name: admin.name,
-  }
+    await new Promise((resolve, reject) => {
+      req.session.regenerate((error) => error ? reject(error) : resolve())
+    })
+    req.session.admin = { id: admin.id, username: admin.username, name: admin.name }
+    await new Promise((resolve, reject) => {
+      req.session.save((error) => error ? reject(error) : resolve())
+    })
 
-  return res.json({ success: true, admin: { username: admin.username, name: admin.name } })
+    return res.json({ success: true, admin: { username: admin.username, name: admin.name } })
+  } catch (error) {
+    console.error('Admin login failed:', error)
+    return res.status(500).json({ success: false, message: 'Unable to sign in right now.' })
+  }
 })
 
 app.post('/api/admin/logout', (req, res) => {
-  req.session.destroy(() => {
+  req.session.destroy((error) => {
+    if (error) {
+      console.error('Admin logout failed:', error)
+      return res.status(500).json({ success: false, message: 'Unable to sign out right now.' })
+    }
     res.clearCookie('connect.sid')
     res.json({ success: true, message: 'Logged out successfully.' })
   })
@@ -272,18 +333,26 @@ app.put('/api/admin/news/:id', isAuthenticated, requireBodyData, async (req, res
 
   try {
     const item = await updateNewsEntry(Number(req.params.id), validation.data)
+    if (!item) return res.status(404).json({ success: false, message: 'News item not found.' })
     return res.json({ success: true, item })
   } catch (error) {
+    console.error('News update failed:', error)
     return res.status(500).json({ success: false, message: 'Unable to update news item.' })
   }
 })
 
 app.delete('/api/admin/news/:id', isAuthenticated, async (req, res) => {
   try {
-    const ok = await deleteNewsEntry(Number(req.params.id))
+    const id = Number(req.params.id)
+    if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ success: false, message: 'Invalid news item ID.' })
+    const item = (await listNews()).find((entry) => Number(entry.id) === id)
+    if (!item) return res.status(404).json({ success: false, message: 'News item not found.' })
+    await removeStoredImage(item.image)
+    const ok = await deleteNewsEntry(id)
     if (!ok) return res.status(404).json({ success: false, message: 'News item not found.' })
     res.json({ success: true, message: 'News item deleted.' })
   } catch (error) {
+    console.error('News deletion failed:', error)
     res.status(500).json({ success: false, message: 'Unable to delete news item.' })
   }
 })
@@ -306,6 +375,7 @@ app.post('/api/admin/events', isAuthenticated, requireBodyData, async (req, res)
     const item = await createEventEntry(validation.data)
     return res.status(201).json({ success: true, item })
   } catch (error) {
+    console.error('Event creation failed:', error)
     return res.status(500).json({ success: false, message: 'Unable to create event.' })
   }
 })
@@ -318,91 +388,238 @@ app.put('/api/admin/events/:id', isAuthenticated, requireBodyData, async (req, r
 
   try {
     const item = await updateEventEntry(Number(req.params.id), validation.data)
+    if (!item) return res.status(404).json({ success: false, message: 'Event not found.' })
     return res.json({ success: true, item })
   } catch (error) {
+    console.error('Event update failed:', error)
     return res.status(500).json({ success: false, message: 'Unable to update event.' })
   }
 })
 
 app.delete('/api/admin/events/:id', isAuthenticated, async (req, res) => {
   try {
-    const ok = await deleteEventEntry(Number(req.params.id))
+    const id = Number(req.params.id)
+    if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ success: false, message: 'Invalid event ID.' })
+    const event = (await listEvents()).find((item) => Number(item.id) === id)
+    if (!event) return res.status(404).json({ success: false, message: 'Event not found.' })
+    await removeStoredImage(event.image)
+    const ok = await deleteEventEntry(id)
     if (!ok) return res.status(404).json({ success: false, message: 'Event not found.' })
     res.json({ success: true, message: 'Event deleted.' })
   } catch (error) {
+    console.error('Event deletion failed:', error)
     res.status(500).json({ success: false, message: 'Unable to delete event.' })
   }
 })
 
 app.get('/api/admin/gallery', isAuthenticated, async (_req, res) => {
+  res.set('Cache-Control', 'no-store')
   try {
     res.json({ success: true, items: await listGallery() })
   } catch (error) {
+    console.error('Gallery load failed:', error)
     res.status(500).json({ success: false, message: 'Unable to load gallery items.' })
   }
 })
 
-app.post('/api/admin/gallery/upload', isAuthenticated, upload.single('image'), async (req, res) => {
+app.post('/api/admin/upload-image', isAuthenticated, requirePersistentImageStorage, upload.single('image'), async (req, res) => {
   try {
     if (!req.file) {
-      return res.status(400).json({ success: false, message: 'Please choose an image to upload.' })
+      return res.status(400).json({ success: false, message: 'Please choose an image.' })
     }
-
-    let imageUrl = `/uploads/${req.file.filename}`
-
-    if (hasCloudinaryConfig) {
-      const cloudinaryUrl = await uploadImageToCloudinary(req.file.path)
-      if (cloudinaryUrl) {
-        imageUrl = cloudinaryUrl
-      }
+    if (!validImageSignature(req.file)) {
       fs.unlinkSync(req.file.path)
+      return res.status(400).json({ success: false, message: 'The file is not a valid JPG, PNG, or WebP image.' })
     }
 
-    const payload = validateGalleryInput({
-      title: req.body.title || req.file.originalname,
-      caption: req.body.caption || '',
-      album: req.body.album || 'General',
-      image: imageUrl,
-    })
-
-    if (!payload.ok) {
-      return res.status(400).json({ success: false, message: payload.message })
-    }
-
-    const item = await createGalleryEntry(payload.data)
-    return res.status(201).json({ success: true, item })
+    const image = await storeUploadedImage(req.file)
+    if (hasCloudinaryConfig) fs.unlinkSync(req.file.path)
+    return res.status(201).json({ success: true, image })
   } catch (error) {
-    return res.status(500).json({ success: false, message: 'Photo upload failed. Please try again.' })
+    if (req.file?.path && fs.existsSync(req.file.path) && hasCloudinaryConfig) fs.unlinkSync(req.file.path)
+    console.error('Admin image upload failed:', error)
+    return res.status(500).json({ success: false, message: 'Image upload failed. Please try again.' })
+  }
+})
+
+app.post('/api/admin/gallery/upload', isAuthenticated, requirePersistentImageStorage, upload.fields([
+  { name: 'image', maxCount: 1 },
+  { name: 'images', maxCount: 20 },
+]), async (req, res) => {
+  const files = [...(req.files?.image || []), ...(req.files?.images || [])]
+  const storedImages = []
+  try {
+    if (!files.length) {
+      return res.status(400).json({ success: false, message: 'Choose one or more photos to upload.' })
+    }
+
+    const entries = []
+    for (const file of files) {
+      if (!validImageSignature(file)) {
+        const error = new Error('One or more files are not valid JPG, PNG, or WebP images.')
+        error.statusCode = 400
+        throw error
+      }
+
+      const image = await storeUploadedImage(file)
+      storedImages.push(image)
+      const validation = validateGalleryInput({
+        title: req.body.title || '',
+        caption: req.body.caption || '',
+        album: req.body.album || 'General',
+        eventDate: req.body.eventDate || '',
+        image,
+      })
+      if (!validation.ok) {
+        const error = new Error(validation.message)
+        error.statusCode = 400
+        throw error
+      }
+      entries.push(validation.data)
+    }
+
+    const items = await createGalleryEntries(entries)
+    if (hasCloudinaryConfig) files.forEach((file) => fs.unlinkSync(file.path))
+    res.set('Cache-Control', 'no-store')
+    return res.status(201).json({ success: true, items })
+  } catch (error) {
+    for (const image of storedImages) {
+      try {
+        await removeStoredImage(image)
+      } catch (cleanupError) {
+        console.error('Uploaded image cleanup failed:', cleanupError)
+      }
+    }
+    files.forEach((file) => {
+      if (fs.existsSync(file.path)) fs.unlinkSync(file.path)
+    })
+    console.error('Gallery upload failed:', error)
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.statusCode ? error.message : 'Photo upload failed. Please try again.',
+    })
+  }
+})
+
+app.put('/api/admin/gallery/:id', isAuthenticated, requireBodyData, async (req, res) => {
+  try {
+    const id = Number(req.params.id)
+    if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ success: false, message: 'Invalid photo ID.' })
+    const existing = (await listGallery()).find((entry) => Number(entry.id) === id)
+    if (!existing) return res.status(404).json({ success: false, message: 'Gallery item not found.' })
+    const validation = validateGalleryInput({ ...req.body, image: existing.image })
+    if (!validation.ok) return res.status(400).json({ success: false, message: validation.message })
+    const item = await updateGalleryEntry(id, validation.data)
+    if (!item) return res.status(404).json({ success: false, message: 'Gallery item not found.' })
+    res.set('Cache-Control', 'no-store')
+    return res.json({ success: true, item })
+  } catch (error) {
+    console.error('Gallery item update failed:', error)
+    return res.status(500).json({ success: false, message: 'Unable to update photo details.' })
+  }
+})
+
+app.delete('/api/admin/gallery', isAuthenticated, requireBodyData, async (req, res) => {
+  const ids = req.body.ids
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100 ||
+      ids.some((id) => !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) {
+    return res.status(400).json({ success: false, message: 'Select valid photos to delete.' })
+  }
+
+  try {
+    const normalizedIds = [...new Set(ids.map(Number))]
+    const items = await listGallery()
+    const selected = items.filter((item) => normalizedIds.includes(Number(item.id)))
+    if (selected.length !== normalizedIds.length) {
+      return res.status(404).json({ success: false, message: 'One or more selected photos could not be found.' })
+    }
+    for (const item of selected) await removeStoredImage(item.image)
+    await deleteGalleryEntries(normalizedIds)
+    return res.json({ success: true, deleted: normalizedIds.length })
+  } catch (error) {
+    console.error('Bulk gallery deletion failed:', error)
+    return res.status(500).json({ success: false, message: 'Unable to delete the selected photos.' })
   }
 })
 
 app.delete('/api/admin/gallery/:id', isAuthenticated, async (req, res) => {
   try {
-    const item = (await listGallery()).find((entry) => Number(entry.id) === Number(req.params.id))
+    const id = Number(req.params.id)
+    if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ success: false, message: 'Invalid photo ID.' })
+    const item = (await listGallery()).find((entry) => Number(entry.id) === id)
     if (!item) {
       return res.status(404).json({ success: false, message: 'Gallery item not found.' })
     }
-
-    if (item.image && item.image.includes('res.cloudinary.com')) {
-      const publicId = extractCloudinaryPublicId(item.image)
-      if (publicId) {
-        await cloudinary.uploader.destroy(publicId)
-      }
-    } else if (item.image.startsWith('/uploads/')) {
-      const localFile = path.join(process.cwd(), item.image.replace(/^\//, ''))
-      if (fs.existsSync(localFile)) {
-        fs.unlinkSync(localFile)
-      }
-    }
-
-    const ok = await deleteGalleryEntry(Number(req.params.id))
+    await removeStoredImage(item.image)
+    const ok = await deleteGalleryEntry(id)
     if (!ok) {
       return res.status(404).json({ success: false, message: 'Gallery item could not be removed.' })
     }
     res.json({ success: true, message: 'Photo deleted.' })
   } catch (error) {
+    console.error('Gallery deletion failed:', error)
     res.status(500).json({ success: false, message: 'Unable to delete photo.' })
   }
+})
+
+app.get('/api/admin/announcements', isAuthenticated, async (_req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store')
+    res.json({ success: true, items: await listAnnouncements() })
+  } catch (error) {
+    console.error('Announcement load failed:', error)
+    res.status(500).json({ success: false, message: 'Unable to load announcements.' })
+  }
+})
+
+app.post('/api/admin/announcements', isAuthenticated, requireBodyData, async (req, res) => {
+  const validation = validateAnnouncementInput(req.body)
+  if (!validation.ok) return res.status(400).json({ success: false, message: validation.message })
+  try {
+    const item = await createAnnouncementEntry(validation.data)
+    return res.status(201).json({ success: true, item })
+  } catch (error) {
+    console.error('Announcement creation failed:', error)
+    return res.status(500).json({ success: false, message: 'Unable to save the announcement.' })
+  }
+})
+
+app.put('/api/admin/announcements/:id', isAuthenticated, requireBodyData, async (req, res) => {
+  const validation = validateAnnouncementInput(req.body)
+  if (!validation.ok) return res.status(400).json({ success: false, message: validation.message })
+  try {
+    const item = await updateAnnouncementEntry(Number(req.params.id), validation.data)
+    if (!item) return res.status(404).json({ success: false, message: 'Announcement not found.' })
+    return res.json({ success: true, item })
+  } catch (error) {
+    console.error('Announcement update failed:', error)
+    return res.status(500).json({ success: false, message: 'Unable to update the announcement.' })
+  }
+})
+
+app.delete('/api/admin/announcements/:id', isAuthenticated, async (req, res) => {
+  try {
+    const id = Number(req.params.id)
+    if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ success: false, message: 'Invalid announcement ID.' })
+    const announcement = (await listAnnouncements()).find((item) => Number(item.id) === id)
+    if (!announcement) return res.status(404).json({ success: false, message: 'Announcement not found.' })
+    await removeStoredImage(announcement.image)
+    const ok = await deleteAnnouncementEntry(id)
+    if (!ok) return res.status(404).json({ success: false, message: 'Announcement not found.' })
+    return res.json({ success: true, message: 'Announcement deleted.' })
+  } catch (error) {
+    console.error('Announcement deletion failed:', error)
+    return res.status(500).json({ success: false, message: 'Unable to delete the announcement.' })
+  }
+})
+
+app.use((error, _req, res, next) => {
+  if (res.headersSent) return next(error)
+  if (error instanceof multer.MulterError || error.message?.startsWith('Choose a JPG')) {
+    return res.status(400).json({ success: false, message: error.message })
+  }
+  console.error('Request failed:', error)
+  return res.status(500).json({ success: false, message: 'The request could not be completed.' })
 })
 
 app.use('/uploads', express.static(uploadDir))

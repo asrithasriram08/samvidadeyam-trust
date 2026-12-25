@@ -1,26 +1,26 @@
 :root {
-  /* ---- Color: refined blue identity + restrained warm accents ---- */
-  --ink: #10162B;              /* deepest navy — text on light, base for dark sections */
-  --ink-soft: #232C48;
-  --indigo: #1B2D5C;           /* primary brand blue */
-  --indigo-2: #2E4B8F;         /* mid blue — gradients, hover states */
-  --sky: #9FC0E3;              /* light accent blue, from the trust mark */
-  --sky-soft: #DCE7F5;         /* pale blue tint for section backgrounds */
+  /* ---- Color: traditional navy, ivory, antique gold, and charcoal ---- */
+  --ink: #17284F;
+  --ink-soft: #17284F;
+  --indigo: #17284F;
+  --indigo-2: #17284F;
+  --sky: #E9DFC8;
+  --sky-soft: #EEE9DD;
 
-  --paper: #FBFCFE;            /* primary background — cool off-white, not cream */
-  --paper-dim: #F3F5F9;        /* secondary section background */
-  --line: #E1E6EE;             /* hairline borders */
-  --line-strong: #C9D2E0;
+  --paper: #F7F4EC;
+  --paper-dim: #F0ECE2;
+  --line: #E5DDCE;
+  --line-strong: #D1C4AC;
 
-  --gold: #B4863A;             /* turmeric accent — used sparingly for seva/dharma emphasis */
-  --gold-soft: #EDE0C8;
-  --rose: #C97C93;             /* lotus accent — rarest use, Sanskrit / core-belief block */
+  --gold: #B58A45;
+  --gold-soft: #E9DFC8;
+  --rose: #B58A45;
 
-  --text: #1A2138;
-  --text-soft: #4B5468;
-  --text-faint: #7A8298;
-  --text-on-dark: #EDF1F9;
-  --text-on-dark-soft: #AFBAD6;
+  --text: #303849;
+  --text-soft: #4E5868;
+  --text-faint: #626D7C;
+  --text-on-dark: #F7F4EC;
+  --text-on-dark-soft: #D5CCBD;
 
   /* ---- Type ---- */
   --font-display: 'Fraunces', 'Iowan Old Style', serif;
@@ -41,8 +41,8 @@
   --radius-sm: 6px;
   --radius-md: 12px;
   --radius-lg: 20px;
-  --shadow-soft: 0 1px 2px rgba(16, 22, 43, 0.04), 0 10px 30px rgba(16, 22, 43, 0.06);
-  --shadow-lift: 0 8px 24px rgba(16, 22, 43, 0.10), 0 2px 6px rgba(16, 22, 43, 0.06);
+  --shadow-soft: 0 1px 2px rgba(23, 40, 79, 0.04), 0 10px 30px rgba(23, 40, 79, 0.06);
+  --shadow-lift: 0 8px 24px rgba(23, 40, 79, 0.10), 0 2px 6px rgba(23, 40, 79, 0.06);
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }

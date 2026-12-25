@@ -7,6 +7,10 @@ export default function ScrollReveal({ children, as: Tag = 'div', delay = 0, cla
   useEffect(() => {
     const node = ref.current
     if (!node) return
+    if (!('IntersectionObserver' in window)) {
+      setVisible(true)
+      return
+    }
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {

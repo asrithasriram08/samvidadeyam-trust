@@ -31,7 +31,9 @@ export default function Activities() {
 
           <div className="grid grid--3">
             {visibleActivities.map((a) => (
-              <ActivityCard key={a.id} {...a} />
+              <ScrollReveal key={a.id}>
+                <ActivityCard {...a} showCardImage={false} showDetailPrompt={false} />
+              </ScrollReveal>
             ))}
           </div>
         </div>

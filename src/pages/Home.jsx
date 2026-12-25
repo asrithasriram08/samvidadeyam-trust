@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import SectionHeader from '../components/SectionHeader.jsx'
 import ScrollReveal from '../components/ScrollReveal.jsx'
@@ -6,11 +6,71 @@ import MissionCard from '../components/MissionCard.jsx'
 import ActivityCard from '../components/ActivityCard.jsx'
 import { AccordionItem } from '../components/Accordion.jsx'
 import BrandMark from '../components/BrandMark.jsx'
-import { hero, coreBelief, essence, vision, mission, vedicChanting, activities, inAction, whyItMatters, media, trustees } from '../data/siteContent.js'
+import DetailModal from '../components/DetailModal.jsx'
+import { hero, coreBelief, essence, vision, mission, vedicChanting, activities, inAction, whyItMatters, media, trustees, impactThemes } from '../data/siteContent.js'
+
+function HomeAnnouncement() {
+  const [announcement, setAnnouncement] = useState(null)
+  const [dismissed, setDismissed] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    fetch('/api/content', { cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('Announcement request failed.')))
+      .then((content) => {
+        if (!active) return
+        const current = Array.isArray(content.announcements) ? content.announcements[0] : null
+        if (!current) return
+        try {
+          if (window.sessionStorage.getItem(`dismissed-announcement-${current.id}`) === '1') {
+            setDismissed(true)
+            return
+          }
+        } catch (error) {
+          console.error('Unable to read announcement dismissal state:', error)
+        }
+        setAnnouncement(current)
+      })
+      .catch((error) => console.error('Unable to load public announcements:', error))
+    return () => { active = false }
+  }, [])
+
+  if (!announcement || dismissed) return null
+
+  const dismiss = () => {
+    try {
+      window.sessionStorage.setItem(`dismissed-announcement-${announcement.id}`, '1')
+    } catch (error) {
+      console.error('Unable to save announcement dismissal state:', error)
+    }
+    setDismissed(true)
+  }
+
+  return (
+    <aside className="home-announcement" aria-label="Website announcement">
+      {announcement.image && <img src={announcement.image} alt="" className="home-announcement__image" />}
+      <div className="home-announcement__content">
+        <strong>{announcement.title}</strong>
+        <p>{announcement.message}</p>
+        {announcement.buttonText && announcement.buttonLink && (
+          <a href={announcement.buttonLink} className="home-announcement__link">
+            {announcement.buttonText}
+          </a>
+        )}
+      </div>
+      <button className="home-announcement__close" type="button" onClick={dismiss} aria-label="Dismiss announcement">
+        &times;
+      </button>
+    </aside>
+  )
+}
 
 export default function Home() {
+  const [selectedTrustee, setSelectedTrustee] = useState(null)
+
   return (
-    <>
+    <div className="home-page">
+      <HomeAnnouncement />
       <section className="home-masthead" aria-label="Samvidadeyam Trust message">
         <div className="container home-masthead__inner">
           <div className="home-masthead__identity">
@@ -27,6 +87,9 @@ export default function Home() {
             <NavLink to={hero.ctaPrimary.to} className="btn btn--outline">{hero.ctaPrimary.label}</NavLink>
             <NavLink to={hero.ctaSecondary.to} className="btn btn--primary">{hero.ctaSecondary.label}</NavLink>
             <NavLink to={hero.ctaTertiary.to} className="btn btn--outline">{hero.ctaTertiary.label}</NavLink>
+            <a href={media.youtubeUrl} className="btn btn--primary" target="_blank" rel="noopener noreferrer">
+              Visit Youtube Channel
+            </a>
           </div>
         </div>
       </section>
@@ -48,13 +111,19 @@ export default function Home() {
               <h2>Our Trustees</h2>
               <div className="hero__trustee-grid">
                 {trustees.preview.map((trustee) => (
-                  <article className="hero__trustee" key={trustee.name}>
+                  <button
+                    className="hero__trustee"
+                    key={trustee.name}
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => setSelectedTrustee(trustee)}
+                  >
                     <img src={trustee.image} alt="" />
                     <div>
                       <h3>{trustee.name}</h3>
                       <p>{trustee.role}</p>
                     </div>
-                  </article>
+                  </button>
                 ))}
               </div>
               <NavLink to="/trustees" className="btn btn--outline btn--sm">Meet the trustees</NavLink>
@@ -81,7 +150,7 @@ export default function Home() {
             </ScrollReveal>
 
             <ScrollReveal delay={100}>
-              <AccordionItem title="What does “Samvidadeyam” mean?" defaultOpen>
+              <AccordionItem className="accordion-item--meaning" title="What does “Samvidadeyam” mean?" defaultOpen>
                 <p>{coreBelief.reveal}</p>
               </AccordionItem>
             </ScrollReveal>
@@ -151,7 +220,7 @@ export default function Home() {
           <div className="grid grid--3">
             {activities.items.slice(0, 3).map((a, i) => (
               <ScrollReveal key={a.id} delay={i * 70}>
-                <ActivityCard {...a} />
+                <ActivityCard {...a} showCardImage={false} />
               </ScrollReveal>
             ))}
           </div>
@@ -187,6 +256,45 @@ export default function Home() {
               </div>
             </ScrollReveal>
           </div>
+        </div>
+      </section>
+
+      {/* ---------------- Our impact ---------------- */}
+      <section className="section section--sky">
+        <div className="container">
+          <ScrollReveal>
+            <SectionHeader
+              eyebrow="Our Impact"
+              title="Sustaining a living tradition"
+              body="The Trust’s stated focus areas centre on Vedic learning, student support and regular practice."
+              center
+            />
+          </ScrollReveal>
+          <div className="grid grid--3 impact-grid">
+            {impactThemes.map((theme, index) => (
+              <ScrollReveal key={theme.title} delay={index * 70}>
+                <article className="impact-card">
+                  <span className="impact-card__mark" aria-hidden="true">✦</span>
+                  <h3>{theme.title}</h3>
+                  <p>{theme.body}</p>
+                </article>
+              </ScrollReveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ---------------- Vedic wisdom ---------------- */}
+      <section className="section">
+        <div className="container">
+          <ScrollReveal>
+            <div className="wisdom-card">
+              <span className="eyebrow">Vedic Wisdom of the Day</span>
+              <p className="wisdom-card__source">{coreBelief.intro}</p>
+              <p className="wisdom-card__verse sanskrit">{coreBelief.sanskrit}</p>
+              <p className="wisdom-card__translation">{coreBelief.translation}</p>
+            </div>
+          </ScrollReveal>
         </div>
       </section>
 
@@ -231,11 +339,11 @@ export default function Home() {
         <div className="container">
           <ScrollReveal>
             <div className="media-panel">
-              <div>
+              <div className="media-panel__content">
                 <span className="eyebrow">{media.eyebrow}</span>
                 <h3 style={{ color: 'var(--text-on-dark)', margin: '0.85rem 0 1rem' }}>{media.title}</h3>
                 <p style={{ color: 'var(--text-on-dark-soft)', lineHeight: 1.65, marginBottom: '1.5rem' }}>{media.body}</p>
-                <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+                <div className="media-panel__actions" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
                   <a href={media.youtubeUrl} target="_blank" rel="noreferrer noopener" className="btn btn--gold">
                     Visit YouTube Channel
                   </a>
@@ -244,15 +352,24 @@ export default function Home() {
                   </a>
                 </div>
               </div>
-              <a href={media.youtubeUrl} target="_blank" rel="noreferrer noopener" className="media-panel__screen" aria-label="Open YouTube channel">
-                <span className="media-panel__play" aria-hidden="true">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
-                </span>
-              </a>
             </div>
           </ScrollReveal>
         </div>
       </section>
-    </>
+
+      {selectedTrustee && (
+        <DetailModal
+          title={selectedTrustee.name}
+          image={selectedTrustee.image}
+          imageAlt={selectedTrustee.name}
+          imageClassName="detail-modal__image--trustee"
+          action={{ label: 'Meet the trustees', to: '/trustees' }}
+          onClose={() => setSelectedTrustee(null)}
+        >
+          <p className="detail-modal__role">{selectedTrustee.role}</p>
+          <p>{selectedTrustee.bio}</p>
+        </DetailModal>
+      )}
+    </div>
   )
 }

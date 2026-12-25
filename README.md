@@ -16,11 +16,29 @@ You'll need [Node.js](https://nodejs.org) 18+ installed.
 
 ```bash
 npm install
+```
+
+Run the local API and website in two terminals. The API launcher forces SQLite and an
+isolated `data/cms-local` directory; it does not connect to the database configured in
+`.env`.
+
+**Terminal 1 — API and local database (PowerShell):**
+
+```powershell
+$env:ADMIN_USERNAME = 'trustee'
+$env:ADMIN_PASSWORD = 'choose-a-strong-local-password'
+npm run dev:api
+```
+
+**Terminal 2 — website:**
+
+```bash
 npm run dev
 ```
 
-Vite will start a local dev server (usually **http://localhost:5173**) and print the URL
-in your terminal. Open it in a browser. The page hot-reloads as you edit files.
+Vite will start the website (usually **http://localhost:5173**) and print the URL in
+your terminal. Open it in a browser. The page hot-reloads as you edit files. Sign in
+to `/admin` using the local username and password you set in Terminal 1.
 
 To build a production bundle (for later deployment — see §7):
 
@@ -236,7 +254,8 @@ both databases before importing. Rollback is performed by restoring the PostgreS
 backup or dropping only the test database; never delete the SQLite source.
 
 Production administrators must be created explicitly, without credentials in source
-control:
+control. Run the provisioning command only with the intended production
+`DATABASE_URL`:
 
 ```bash
 npm run provision-admin
@@ -246,3 +265,13 @@ The command prompts for the username and password and stores a bcrypt hash. The
 browser admin uses a PostgreSQL-backed session store when PostgreSQL is configured,
 secure cookies behind Render's proxy, CSRF tokens, login rate limiting, Helmet
 security headers, and an allowlisted CORS origin.
+
+Production photo uploads require permanent Cloudinary storage. Configure
+`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in the
+hosting environment before enabling uploads. The production upload API returns an
+explicit unavailable error until these are configured; local uploads are stored only
+in the local development data directory.
+
+The public gallery reads photo metadata from the backend. On first startup, migration
+`003_seed_legacy_gallery.sql` copies the existing bundled gallery photos into the
+database once, after which trustee uploads and edits are served from the backend.

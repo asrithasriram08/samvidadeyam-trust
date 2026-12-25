@@ -5,6 +5,8 @@ dist
 .vscode/*
 !.vscode/extensions.json
 .env
+.env.example
+data/cms-local/
 data/*.db-wal
 data/*.db-shm
 data/uploads/

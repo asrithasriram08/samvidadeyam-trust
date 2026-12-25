@@ -1,0 +1,45 @@
+WITH legacy_photos(title, caption, album, image) AS (
+  VALUES
+    ('Photo archive 1', 'Images from community events and learning spaces.', 'Photo archive', '/assets/gallery/photo-archive/photo-archive-1.jpg'),
+    ('Photo archive 2', 'Images from community events and learning spaces.', 'Photo archive', '/assets/gallery/photo-archive/photo-archive-2.jpg'),
+    ('Vedic Practice Session 1', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-1.jpg'),
+    ('Vedic Practice Session 2', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-2.jpg'),
+    ('Vedic Practice Session 3', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-3.jpg'),
+    ('Vedic Practice Session 4', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-4.jpg'),
+    ('Vedic Practice Session 5', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-5.jpg'),
+    ('Vedic Practice Session 6', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-6.jpg'),
+    ('Vedic Practice Session 7', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-7.jpg'),
+    ('Vedic Practice Session 8', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-8.jpg'),
+    ('Vedic Practice Session 9', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-9.jpg'),
+    ('Vedic Practice Session 10', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-10.jpg'),
+    ('Vedic Practice Session 11', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-11.jpg'),
+    ('Vedic Practice Session 12', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-12.jpg'),
+    ('Vedic Practice Session 13', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-13.jpg'),
+    ('Vedic Practice Session 14', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-14.jpg'),
+    ('Vedic Practice Session 15', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-15.jpg'),
+    ('Vedic Practice Session 16', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-16.jpg'),
+    ('Vedic Practice Session 17', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-17.jpg'),
+    ('Vedic Practice Session 18', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-18.jpg'),
+    ('Vedic Practice Session 19', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-19.jpg'),
+    ('Vedic Practice Session 20', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-20.jpg'),
+    ('Vedic Practice Session 21', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-21.jpg'),
+    ('Vedic Practice Session 22', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-22.jpg'),
+    ('Vedic Practice Session 23', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-23.jpg'),
+    ('Vedic Practice Session 24', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-24.jpg'),
+    ('Vedic Practice Session 25', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-25.jpg'),
+    ('Vedic Practice Session 26', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-26.jpg'),
+    ('Vedic Practice Session 27', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-27.jpg'),
+    ('Vedic Practice Session 28', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-28.jpg'),
+    ('Vedic Practice Session 29', 'Snapshots of Vedic learning, chanting, and student mentorship.', 'Vedic Practice Session', '/assets/gallery/vedic-practice-session/vedic-practice-session-29.jpg'),
+    ('Field report 1', 'Highlights from ongoing support to Pāṭaśhālas and seva work.', 'Field reports', '/assets/gallery/field-reports/field-report-1.jpg'),
+    ('Field report 2', 'Highlights from ongoing support to Pāṭaśhālas and seva work.', 'Field reports', '/assets/gallery/field-reports/field-report-2.jpg'),
+    ('Field report 3', 'Highlights from ongoing support to Pāṭaśhālas and seva work.', 'Field reports', '/assets/gallery/field-reports/field-report-3.jpg'),
+    ('Vedic chant event 1', 'Gatherings that bring Vedic chanting into community life.', 'Vedic chant events', '/assets/gallery/vedic-chant-events/vedic-chant-events-1.jpg'),
+    ('Vedic chant event 2', 'Gatherings that bring Vedic chanting into community life.', 'Vedic chant events', '/assets/gallery/vedic-chant-events/vedic-chant-events-2.jpg'),
+    ('Vedic chant event 3', 'Gatherings that bring Vedic chanting into community life.', 'Vedic chant events', '/assets/gallery/vedic-chant-events/vedic-chant-events-3.jpg'),
+    ('Vedic chant event 4', 'Gatherings that bring Vedic chanting into community life.', 'Vedic chant events', '/assets/gallery/vedic-chant-events/vedic-chant-events-4.jpg')
+)
+INSERT INTO gallery (title, caption, album, image)
+SELECT title, caption, album, image
+FROM legacy_photos
+WHERE NOT EXISTS (SELECT 1 FROM gallery);

@@ -106,7 +106,7 @@ textarea:focus-visible,
 /* ---- Typography helpers ---- */
 .eyebrow {
   font-family: var(--font-body);
-  font-size: var(--step-caption);
+  font-size: 1.0625rem;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;

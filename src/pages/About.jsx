@@ -37,7 +37,7 @@ export default function About() {
             </ScrollReveal>
 
             <ScrollReveal delay={100}>
-              <AccordionItem title="What does “Samvidadeyam” mean?" defaultOpen>
+              <AccordionItem className="accordion-item--meaning" title="What does “Samvidadeyam” mean?" defaultOpen>
                 <p>{coreBelief.reveal}</p>
               </AccordionItem>
               <AccordionItem title={trustees.title}>

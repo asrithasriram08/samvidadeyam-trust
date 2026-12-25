@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { brand, nav } from '../data/siteContent.js'
 import BrandMark from './BrandMark.jsx'
@@ -21,6 +21,8 @@ function MenuIcon() {
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false)
   const [open, setOpen] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const menuRef = useRef(null)
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8)
@@ -30,20 +32,57 @@ export default function Navbar() {
   }, [])
 
   useEffect(() => {
-    document.body.style.overflow = open ? 'hidden' : ''
-    return () => { document.body.style.overflow = '' }
+    if (!open) return undefined
+
+    const previousFocus = document.activeElement
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    menuRef.current?.querySelector('button[aria-label="Close menu"]')?.focus()
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setClosing(true)
+        return
+      }
+
+      if (event.key !== 'Tab') return
+      const focusable = [...menuRef.current.querySelectorAll('a[href], button:not([disabled])')]
+      if (event.shiftKey && document.activeElement === focusable[0]) {
+        event.preventDefault()
+        focusable[focusable.length - 1].focus()
+      } else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) {
+        event.preventDefault()
+        focusable[0].focus()
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      document.body.style.overflow = previousOverflow
+      if (previousFocus?.isConnected && typeof previousFocus.focus === 'function') {
+        previousFocus.focus()
+      }
+    }
   }, [open])
+
+  const closeMenu = () => setClosing(true)
+  const finishClosing = (event) => {
+    if (event.target !== event.currentTarget || event.animationName !== 'mobile-out') return
+    setOpen(false)
+    setClosing(false)
+  }
 
   const renderNavItem = (item, mobile = false) => {
     if (item.children) {
       if (mobile) {
         return (
           <div key={item.to} className="navbar__mobile-group">
-            <NavLink to={item.to} onClick={() => setOpen(false)} end={item.to === '/'}>
+            <NavLink to={item.to} onClick={closeMenu} end={item.to === '/'}>
               {item.label}
             </NavLink>
             {item.children.map((child) => (
-              <NavLink key={child.to} to={child.to} onClick={() => setOpen(false)} className="navbar__mobile-subitem">
+              <NavLink key={child.to} to={child.to} onClick={closeMenu} className="navbar__mobile-subitem">
                 {child.label}
               </NavLink>
             ))}
@@ -77,7 +116,7 @@ export default function Navbar() {
         to={item.to}
         className={({ isActive }) => 'navbar__link' + (isActive ? ' navbar__link--active' : '')}
         end={item.to === '/'}
-        onClick={() => mobile && setOpen(false)}
+        onClick={() => mobile && closeMenu()}
       >
         {item.label}
       </NavLink>
@@ -87,7 +126,7 @@ export default function Navbar() {
   return (
     <header className={`navbar${scrolled ? ' navbar--scrolled' : ''}`}>
       <div className="container navbar__row">
-        <NavLink to="/" className="navbar__brand" onClick={() => setOpen(false)}>
+        <NavLink to="/" className="navbar__brand" onClick={() => open && closeMenu()}>
           <BrandMark size="sm" alt={`${brand.name} emblem`} />
           <span>{brand.name}</span>
         </NavLink>
@@ -102,7 +141,15 @@ export default function Navbar() {
             className="navbar__hamburger"
             aria-label={open ? 'Close menu' : 'Open menu'}
             aria-expanded={open}
-            onClick={() => setOpen((v) => !v)}
+            aria-controls="mobile-navigation"
+            onClick={() => {
+              if (open) {
+                closeMenu()
+              } else {
+                setClosing(false)
+                setOpen(true)
+              }
+            }}
           >
             {open ? <CloseIcon /> : <MenuIcon />}
           </button>
@@ -110,13 +157,21 @@ export default function Navbar() {
       </div>
 
       {open && (
-        <div className="navbar__mobile" role="dialog" aria-modal="true" aria-label="Mobile navigation">
+        <div
+          id="mobile-navigation"
+          ref={menuRef}
+          className={`navbar__mobile${closing ? ' navbar__mobile--closing' : ''}`}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile navigation"
+          onAnimationEnd={finishClosing}
+        >
           <div className="navbar__mobile-head">
             <div className="navbar__brand">
               <BrandMark size="sm" alt="" />
               <span>{brand.name}</span>
             </div>
-            <button className="navbar__hamburger" aria-label="Close menu" onClick={() => setOpen(false)}>
+            <button className="navbar__hamburger" aria-label="Close menu" onClick={closeMenu}>
               <CloseIcon />
             </button>
           </div>
@@ -124,7 +179,7 @@ export default function Navbar() {
             {nav.map((item) => renderNavItem(item, true))}
           </div>
           <div className="navbar__mobile-actions">
-            <NavLink to="/contribute" className="btn btn--primary btn--block" onClick={() => setOpen(false)}>
+            <NavLink to="/contribute" className="btn btn--primary btn--block" onClick={closeMenu}>
               Contribute
             </NavLink>
           </div>
