@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { v2 as cloudinary } from 'cloudinary'
-import { ensureDatabaseReady, ensureInitialAdmin, getAdminByUsername, getPublicContent, listNews, listEvents, listGallery, listAnnouncements, createNewsEntry, updateNewsEntry, deleteNewsEntry, createEventEntry, updateEventEntry, deleteEventEntry, createGalleryEntries, updateGalleryEntry, deleteGalleryEntry, deleteGalleryEntries, createAnnouncementEntry, updateAnnouncementEntry, deleteAnnouncementEntry, uploadsDir, pool, usePostgres } from './server/db.js'
+import { ensureDatabaseReady, checkDatabaseReady, ensureInitialAdmin, getAdminByUsername, getPublicContent, listNews, listEvents, listGallery, listAnnouncements, createNewsEntry, updateNewsEntry, deleteNewsEntry, createEventEntry, updateEventEntry, deleteEventEntry, createGalleryEntries, updateGalleryEntry, deleteGalleryEntry, deleteGalleryEntries, createAnnouncementEntry, updateAnnouncementEntry, deleteAnnouncementEntry, uploadsDir, pool, usePostgres } from './server/db.js'
 import { sanitizeText, validateNewsInput, validateEventInput, validateGalleryInput, validateAnnouncementInput, verifyPassword } from './server/auth.js'
 import { csrfProtection, csrfTokenEndpoint } from './server/security.js'
 
@@ -21,7 +21,13 @@ const isProduction = process.env.NODE_ENV === 'production'
 const SESSION_SECRET = process.env.SESSION_SECRET || (isProduction ? null : 'dev-session-secret-change-me')
 const hasCloudinaryConfig = Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET)
 const contactRecipient = process.env.CONTACT_RECIPIENT || 'samvidadeyamtrust@gmail.com'
-const allowedOrigins = new Set((process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://localhost:3000,https://samvidadeyam.in').split(',').map((origin) => origin.trim()).filter(Boolean))
+const allowedOrigins = new Set([
+  'http://localhost:5173',
+  'http://localhost:3000',
+  'https://samvidadeyam.in',
+  ...(process.env.ALLOWED_ORIGINS || '').split(','),
+  process.env.RENDER_EXTERNAL_URL || '',
+].map((origin) => origin.trim()).filter(Boolean))
 const PgSession = connectPgSimple(session)
 
 if (isProduction && !SESSION_SECRET) {
@@ -64,7 +70,7 @@ const sessionOptions = {
   },
 }
 if (pool) {
-  sessionOptions.store = new PgSession({ pool, createTableIfMissing: true })
+  sessionOptions.store = new PgSession({ pool, createTableIfMissing: false })
 }
 
 app.use(
@@ -196,7 +202,16 @@ function requireBodyData(req, res, next) {
 }
 
 app.use(express.static(path.join(process.cwd(), 'dist')))
-app.get('/api/health', (_req, res) => res.json({ ok: true, env: process.env.NODE_ENV || 'development' }))
+app.get('/api/health', async (_req, res) => {
+  res.set('Cache-Control', 'no-store')
+  try {
+    await checkDatabaseReady()
+    return res.json({ ok: true, database: 'connected' })
+  } catch (error) {
+    console.error('Health check failed:', error.code || error.name)
+    return res.status(503).json({ ok: false, message: 'Database is unavailable or migrations are pending.' })
+  }
+})
 
 app.get('/api/content', async (_req, res) => {
   res.set('Cache-Control', 'no-store')

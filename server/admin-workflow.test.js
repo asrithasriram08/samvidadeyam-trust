@@ -12,6 +12,7 @@ process.env.PORT = '0'
 process.env.SESSION_SECRET = 'test-only-session-secret'
 process.env.ADMIN_USERNAME = 'test-trustee'
 process.env.ADMIN_PASSWORD = 'test-only-password'
+process.env.RENDER_EXTERNAL_URL = 'https://samvida-test.onrender.com'
 process.env.CLOUDINARY_CLOUD_NAME = ''
 process.env.CLOUDINARY_API_KEY = ''
 process.env.CLOUDINARY_API_SECRET = ''
@@ -44,11 +45,12 @@ after(async () => {
   fs.rmSync(dataDir, { recursive: true, force: true })
 })
 
-async function request(pathname, { method = 'GET', body, cookie, csrfToken } = {}) {
+async function request(pathname, { method = 'GET', body, cookie, csrfToken, origin } = {}) {
   const headers = {}
   if (body && !(body instanceof FormData)) headers['Content-Type'] = 'application/json'
   if (cookie) headers.Cookie = cookie
   if (csrfToken) headers['x-csrf-token'] = csrfToken
+  if (origin) headers.Origin = origin
   const response = await fetch(`${baseUrl}${pathname}`, {
     method,
     headers,
@@ -56,6 +58,16 @@ async function request(pathname, { method = 'GET', body, cookie, csrfToken } = {
   })
   return { response, data: await response.json() }
 }
+
+test('health and API routes return JSON rather than the SPA document', async () => {
+  const health = await request('/api/health')
+  assert.equal(health.response.status, 200)
+  assert.deepEqual(health.data, { ok: true, database: 'connected' })
+
+  const missingApiRoute = await request('/api/not-a-route')
+  assert.equal(missingApiRoute.response.status, 404)
+  assert.equal(missingApiRoute.data.success, false)
+})
 
 test('authenticated trustees can manage gallery, events, and announcements', async () => {
   const unauthenticated = await request('/api/admin/gallery')
@@ -69,16 +81,61 @@ test('authenticated trustees can manage gallery, events, and announcements', asy
   const csrfResponse = await request('/api/csrf-token')
   const csrfCookie = csrfResponse.response.headers.get('set-cookie').split(';')[0]
   const csrfToken = csrfResponse.data.token
-  const login = await request('/api/admin/login', {
+  const loginWithoutCsrf = await request('/api/admin/login', {
     method: 'POST',
     body: { username: 'test-trustee', password: 'test-only-password' },
   })
+  assert.equal(loginWithoutCsrf.response.status, 403)
+
+  const login = await request('/api/admin/login', {
+    method: 'POST',
+    body: { username: 'test-trustee', password: 'test-only-password' },
+    cookie: csrfCookie,
+    csrfToken,
+    origin: process.env.RENDER_EXTERNAL_URL,
+  })
   assert.equal(login.response.status, 200)
+  assert.equal(login.response.headers.get('access-control-allow-origin'), process.env.RENDER_EXTERNAL_URL)
   const sessionCookie = login.response.headers.get('set-cookie').split(';')[0]
   const cookie = `${csrfCookie}; ${sessionCookie}`
+  const restoredSession = await request('/api/admin/session', {
+    cookie,
+    origin: process.env.RENDER_EXTERNAL_URL,
+  })
+  assert.equal(restoredSession.response.status, 200)
+  assert.equal(restoredSession.data.admin.username, 'test-trustee')
+
+  const blockedWithoutCsrf = await request('/api/admin/logout', { method: 'POST', cookie })
+  assert.equal(blockedWithoutCsrf.response.status, 403)
+
+  const news = await request('/api/admin/news', {
+    method: 'POST',
+    body: {
+      title: 'Trustee Workflow News',
+      description: 'A published update from the trustee dashboard.',
+      date: new Date().toISOString().slice(0, 10),
+      published: true,
+    },
+    cookie,
+    csrfToken,
+  })
+  assert.equal(news.response.status, 201)
+  const newsId = news.data.item.id
+  const publicWithNews = await request('/api/content')
+  assert.ok(publicWithNews.data.news.some((item) => Number(item.id) === Number(newsId)))
+  const unpublishedNews = await request(`/api/admin/news/${newsId}`, {
+    method: 'PUT',
+    body: { ...news.data.item, published: false },
+    cookie,
+    csrfToken,
+  })
+  assert.equal(unpublishedNews.response.status, 200)
+  const publicWithoutNews = await request('/api/content')
+  assert.ok(!publicWithoutNews.data.news.some((item) => Number(item.id) === Number(newsId)))
 
   const photoForm = new FormData()
-  photoForm.append('images', new Blob([Buffer.from([0xff, 0xd8, 0xff, 0x00])], { type: 'image/jpeg' }), 'trust-event.jpg')
+  photoForm.append('images', new Blob([Buffer.from([0xff, 0xd8, 0xff, 0x00])], { type: 'image/jpeg' }), 'trust-event-1.jpg')
+  photoForm.append('images', new Blob([Buffer.from([0xff, 0xd8, 0xff, 0x00])], { type: 'image/jpeg' }), 'trust-event-2.jpg')
   photoForm.append('title', '')
   photoForm.append('album', 'Trust Event')
   const upload = await request('/api/admin/gallery/upload', {
@@ -89,6 +146,9 @@ test('authenticated trustees can manage gallery, events, and announcements', asy
   })
   assert.equal(upload.response.status, 201)
   const photoId = upload.data.items[0].id
+  assert.equal(upload.data.items.length, 2)
+  assert.match(upload.data.items[0].image, /^\/uploads\//)
+  assert.ok(fs.existsSync(path.join(dataDir, 'uploads', path.basename(upload.data.items[0].image))))
   const publicBeforeDetails = await request('/api/content')
   const photoWithoutDetails = publicBeforeDetails.data.gallery.find((photo) => Number(photo.id) === Number(photoId))
   assert.equal(photoWithoutDetails.title, '')
@@ -123,6 +183,8 @@ test('authenticated trustees can manage gallery, events, and announcements', asy
   })
   assert.equal(event.response.status, 201)
   const eventId = event.data.item.id
+  const publicWithEvent = await request('/api/content')
+  assert.ok(publicWithEvent.data.events.some((item) => Number(item.id) === Number(eventId)))
   const eventUpdate = await request(`/api/admin/events/${eventId}`, {
     method: 'PUT',
     body: { ...event.data.item, status: 'completed' },
@@ -131,6 +193,15 @@ test('authenticated trustees can manage gallery, events, and announcements', asy
   })
   assert.equal(eventUpdate.response.status, 200)
   assert.equal(eventUpdate.data.item.status, 'completed')
+  const unpublishedEvent = await request(`/api/admin/events/${eventId}`, {
+    method: 'PUT',
+    body: { ...eventUpdate.data.item, published: false },
+    cookie,
+    csrfToken,
+  })
+  assert.equal(unpublishedEvent.response.status, 200)
+  const publicWithoutEvent = await request('/api/content')
+  assert.ok(!publicWithoutEvent.data.events.some((item) => Number(item.id) === Number(eventId)))
 
   const today = new Date().toISOString().slice(0, 10)
   const announcement = await request('/api/admin/announcements', {
@@ -166,12 +237,24 @@ test('authenticated trustees can manage gallery, events, and announcements', asy
     csrfToken,
   })
   assert.equal(deletePhoto.response.status, 200)
+  const deleteSecondPhoto = await request(`/api/admin/gallery/${upload.data.items[1].id}`, {
+    method: 'DELETE',
+    cookie,
+    csrfToken,
+  })
+  assert.equal(deleteSecondPhoto.response.status, 200)
   const deleteEvent = await request(`/api/admin/events/${eventId}`, {
     method: 'DELETE',
     cookie,
     csrfToken,
   })
   assert.equal(deleteEvent.response.status, 200)
+  const deleteNews = await request(`/api/admin/news/${newsId}`, {
+    method: 'DELETE',
+    cookie,
+    csrfToken,
+  })
+  assert.equal(deleteNews.response.status, 200)
   const deleteAnnouncement = await request(`/api/admin/announcements/${announcementId}`, {
     method: 'DELETE',
     cookie,

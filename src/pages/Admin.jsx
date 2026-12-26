@@ -20,6 +20,10 @@ const maximumImageSize = 8 * 1024 * 1024
 const maximumGalleryFiles = 20
 
 async function responseData(response) {
+  const contentType = response.headers.get('content-type') || ''
+  if (!contentType.toLowerCase().includes('application/json')) {
+    throw new Error('The admin API returned a web page instead of JSON. Configure Render to run the Express web service with npm start.')
+  }
   try {
     return await response.json()
   } catch {
@@ -130,9 +134,13 @@ function AdminLogin({ onLogin, initialError = '' }) {
     setLoading(true)
     setError('')
     try {
+      const csrfToken = await getCsrfToken()
       const response = await fetch('/api/admin/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-csrf-token': csrfToken,
+        },
         credentials: 'include',
         body: JSON.stringify({ username, password }),
       })

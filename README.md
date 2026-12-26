@@ -200,25 +200,36 @@ the sender.
 
 ---
 
-## 9. Production build & future deployment
+## 9. Render production deployment
 
-This project is **local-only for now** — nothing here modifies or replaces
-https://samvidadeyam.in/. When the Trust is ready to publish the new site:
+The production site must run as one **Render Web Service**, not a Static Site. Express
+serves both the Vite `dist/` build and the `/api` endpoints. The root `render.yaml`
+records the service's build/start commands and health-check path:
 
-1. Run `npm run build`. This produces a static `/dist` folder — plain HTML, CSS, and
-   JS, deployable anywhere that serves static files.
-2. Choose a host: common options for a static React/Vite site include Netlify,
-   Vercel, Cloudflare Pages, or a plain static file host / cPanel, depending on
-   whoever manages `samvidadeyam.in` today.
-3. Because this app uses client-side routing (React Router), configure the host to
-   redirect all unknown paths to `index.html` (a "SPA fallback" / rewrite rule) —
-   Netlify and Vercel do this automatically for Vite projects; other hosts may need a
-   `_redirects` or `.htaccess` rule.
-4. Point the `samvidadeyam.in` domain at the new host once the Trust has reviewed and
-   approved the build — this is a manual, deliberate step, not something this project
-   does on its own.
-5. Before going live, update `public/sitemap.xml` and the Open Graph tags in
-   `index.html` if the final domain or page set differs from what's here now.
+- Build command: `npm ci && npm run build`
+- Start command: `npm start`
+- Health check: `/api/health`
+
+Set `DATABASE_URL` to the intended PostgreSQL database and set `SESSION_SECRET` in
+Render's environment settings. Render supplies `PORT` and `RENDER_EXTERNAL_URL`; the
+server listens on `PORT` and includes its exact Render URL in the CORS allowlist.
+`ALLOWED_ORIGINS` should contain any additional public/custom site origins, separated
+by commas. Never place secret values in this repository.
+
+Production startup checks the database connection and migration state but does not
+apply migrations. Review the migration files and take a database backup before
+explicitly running `npm run db:migrate` against the intended database. This applies
+all pending migrations, including the legacy gallery seed/metadata migration and the
+PostgreSQL session table migration. Do not run it until those database changes are
+approved. Then provision the trustee account with `npm run provision-admin` using the
+same intended `DATABASE_URL`; the script prompts for credentials and stores a bcrypt
+hash.
+
+Permanent photo uploads require `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and
+`CLOUDINARY_API_SECRET` in Render. Without them, the public bundled gallery remains
+available but new production uploads are explicitly disabled. SMTP settings are
+optional and only needed for contact-form email: `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, and `CONTACT_RECIPIENT`.
 
 ---
 
@@ -272,6 +283,8 @@ hosting environment before enabling uploads. The production upload API returns a
 explicit unavailable error until these are configured; local uploads are stored only
 in the local development data directory.
 
-The public gallery reads photo metadata from the backend. On first startup, migration
-`003_seed_legacy_gallery.sql` copies the existing bundled gallery photos into the
-database once, after which trustee uploads and edits are served from the backend.
+The public gallery reads database photos and merges in the real bundled legacy photos,
+deduplicating by image URL so those albums remain visible if the database is empty or
+partially seeded. Trustee uploads are returned by the backend and use Cloudinary in
+production. Migration `003_seed_legacy_gallery.sql` only seeds when the gallery table
+is empty and must be applied explicitly with the other reviewed migrations.

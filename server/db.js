@@ -40,29 +40,6 @@ if (sqlite) {
   ensureSqliteColumn('gallery', 'event_date', 'TEXT')
 }
 
-async function runMigrations() {
-  if (!pool) return
-  const client = await pool.connect()
-  try {
-    await client.query('BEGIN')
-    await client.query('CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())')
-    const applied = new Set((await client.query('SELECT version FROM schema_migrations')).rows.map((row) => row.version))
-    const migrationDir = path.join(process.cwd(), 'server', 'migrations')
-    const files = (await fsPromises.readdir(migrationDir)).filter((file) => file.endsWith('.sql')).sort()
-    for (const file of files) {
-      if (applied.has(file)) continue
-      await client.query(await fsPromises.readFile(path.join(migrationDir, file), 'utf8'))
-      await client.query('INSERT INTO schema_migrations (version) VALUES ($1)', [file])
-    }
-    await client.query('COMMIT')
-  } catch (error) {
-    await client.query('ROLLBACK')
-    throw error
-  } finally {
-    client.release()
-  }
-}
-
 function runSqliteMigrations() {
   sqlite.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)')
   const migrationDir = path.join(process.cwd(), 'server', 'migrations')
@@ -83,12 +60,41 @@ function sqliteRows(query, ...params) {
   return sqlite.prepare(query).all(...params)
 }
 
+async function assertPostgresReady() {
+  await pool.query('SELECT 1')
+
+  let applied
+  try {
+    applied = new Set((await pool.query('SELECT version FROM schema_migrations')).rows.map((row) => row.version))
+  } catch (error) {
+    if (error.code === '42P01') {
+      throw new Error('The PostgreSQL schema has not been initialized. Review and run npm run db:migrate explicitly.')
+    }
+    throw error
+  }
+
+  const migrationDir = path.join(process.cwd(), 'server', 'migrations')
+  const files = (await fsPromises.readdir(migrationDir)).filter((file) => file.endsWith('.sql')).sort()
+  const pending = files.filter((file) => !applied.has(file))
+  if (pending.length) {
+    throw new Error(`PostgreSQL migrations are pending: ${pending.join(', ')}. Review and run npm run db:migrate explicitly.`)
+  }
+}
+
 export async function ensureDatabaseReady() {
   if (process.env.NODE_ENV === 'production' && !pool) {
     throw new Error('DATABASE_URL must be set in production.')
   }
-  if (pool) await runMigrations()
+  if (pool) await assertPostgresReady()
   else runSqliteMigrations()
+}
+
+export async function checkDatabaseReady() {
+  if (pool) {
+    await assertPostgresReady()
+    return
+  }
+  sqlite.prepare('SELECT 1').get()
 }
 
 export async function closeDatabase() {

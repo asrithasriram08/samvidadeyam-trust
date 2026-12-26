@@ -5,6 +5,27 @@ function galleryTargetId(title) {
   return `gallery-${title.toLowerCase().replace(/\s+/g, '-')}`
 }
 
+function getBundledGalleryPhotos() {
+  return gallery.items.flatMap((album) =>
+    album.images.map((image) => ({
+      id: `bundled-${image}`,
+      title: '',
+      caption: '',
+      album: album.title,
+      image,
+      event_date: null,
+    })),
+  )
+}
+
+function mergeGalleryPhotos(serverPhotos) {
+  const photosByImage = new Map(getBundledGalleryPhotos().map((photo) => [photo.image, photo]))
+  serverPhotos.forEach((photo) => {
+    if (photo?.image) photosByImage.set(photo.image, photo)
+  })
+  return [...photosByImage.values()]
+}
+
 function formatPhotoDate(value) {
   if (!value) return ''
   const datePart = String(value).slice(0, 10)
@@ -16,13 +37,14 @@ function formatPhotoDate(value) {
 
 function groupGalleryPhotos(photos) {
   const groups = new Map()
+  const albumNotes = new Map(gallery.items.map((item) => [item.title.toLowerCase(), item.note]))
   photos.forEach((photo) => {
     const album = String(photo.album || 'General').trim()
     const key = album.toLowerCase()
     if (!groups.has(key)) {
       groups.set(key, {
         title: album,
-        note: String(photo.caption || '').trim(),
+        note: String(photo.caption || '').trim() || albumNotes.get(key) || '',
         image: photo.image,
         main: photo.image,
         images: [],
@@ -123,7 +145,7 @@ export default function Gallery() {
   const [serverPhotos, setServerPhotos] = useState([])
   const [galleryLoading, setGalleryLoading] = useState(true)
   const [galleryError, setGalleryError] = useState('')
-  const galleryItems = useMemo(() => groupGalleryPhotos(serverPhotos), [serverPhotos])
+  const galleryItems = useMemo(() => groupGalleryPhotos(mergeGalleryPhotos(serverPhotos)), [serverPhotos])
   const selectedPhoto = selectedImage?.photo
   const selectedPhotoTitle = String(selectedPhoto?.title || '').trim()
   const selectedPhotoCaption = String(selectedPhoto?.caption || '').trim()
@@ -132,13 +154,22 @@ export default function Gallery() {
   useEffect(() => {
     let active = true
     fetch('/api/content', { cache: 'no-store' })
-      .then((response) => response.ok ? response.json() : Promise.reject(new Error('Unable to load new gallery photos.')))
+      .then(async (response) => {
+        const contentType = response.headers.get('content-type') || ''
+        if (!contentType.toLowerCase().includes('application/json')) {
+          throw new Error('The gallery API returned a web page instead of JSON. Check that Render is running the Express web service.')
+        }
+        const content = await response.json()
+        if (!response.ok) throw new Error(content.message || 'Unable to load new gallery photos.')
+        return content
+      })
       .then((content) => {
         if (!Array.isArray(content.gallery)) throw new Error('The gallery response was not valid.')
         if (active) setServerPhotos(content.gallery)
       })
-      .catch(() => {
-        if (active) setGalleryError('The gallery could not be loaded. Please refresh the page to try again.')
+      .catch((error) => {
+        console.error('Gallery load failed:', error)
+        if (active) setGalleryError(error.message || 'The gallery could not be loaded. Please refresh the page to try again.')
       })
       .finally(() => {
         if (active) setGalleryLoading(false)

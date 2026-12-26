@@ -21,12 +21,16 @@ export function csrfTokenEndpoint(req, res) {
 
 export function csrfProtection(req, res, next) {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next()
-  if (req.path === '/api/admin/login' || req.path === '/api/contact') return next()
+  if (req.path === '/api/contact') return next()
 
   const cookieToken = readCookie(req, csrfCookie)
   const requestToken = req.get(csrfHeader)
-  if (!cookieToken || !requestToken || cookieToken.length !== requestToken.length ||
-      !crypto.timingSafeEqual(Buffer.from(cookieToken), Buffer.from(requestToken))) {
+  if (!cookieToken || !requestToken) {
+    return res.status(403).json({ success: false, message: 'Invalid CSRF token.' })
+  }
+  const cookieBuffer = Buffer.from(cookieToken)
+  const requestBuffer = Buffer.from(requestToken)
+  if (cookieBuffer.length !== requestBuffer.length || !crypto.timingSafeEqual(cookieBuffer, requestBuffer)) {
     return res.status(403).json({ success: false, message: 'Invalid CSRF token.' })
   }
   next()
