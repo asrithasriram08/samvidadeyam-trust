@@ -5,27 +5,6 @@ function galleryTargetId(title) {
   return `gallery-${title.toLowerCase().replace(/\s+/g, '-')}`
 }
 
-function getBundledGalleryPhotos() {
-  return gallery.items.flatMap((album) =>
-    album.images.map((image) => ({
-      id: `bundled-${image}`,
-      title: '',
-      caption: '',
-      album: album.title,
-      image,
-      event_date: null,
-    })),
-  )
-}
-
-function mergeGalleryPhotos(serverPhotos) {
-  const photosByImage = new Map(getBundledGalleryPhotos().map((photo) => [photo.image, photo]))
-  serverPhotos.forEach((photo) => {
-    if (photo?.image) photosByImage.set(photo.image, photo)
-  })
-  return [...photosByImage.values()]
-}
-
 function formatPhotoDate(value) {
   if (!value) return ''
   const datePart = String(value).slice(0, 10)
@@ -37,14 +16,13 @@ function formatPhotoDate(value) {
 
 function groupGalleryPhotos(photos) {
   const groups = new Map()
-  const albumNotes = new Map(gallery.items.map((item) => [item.title.toLowerCase(), item.note]))
   photos.forEach((photo) => {
     const album = String(photo.album || 'General').trim()
     const key = album.toLowerCase()
     if (!groups.has(key)) {
       groups.set(key, {
         title: album,
-        note: String(photo.caption || '').trim() || albumNotes.get(key) || '',
+        note: String(photo.caption || '').trim(),
         image: photo.image,
         main: photo.image,
         images: [],
@@ -145,7 +123,7 @@ export default function Gallery() {
   const [serverPhotos, setServerPhotos] = useState([])
   const [galleryLoading, setGalleryLoading] = useState(true)
   const [galleryError, setGalleryError] = useState('')
-  const galleryItems = useMemo(() => groupGalleryPhotos(mergeGalleryPhotos(serverPhotos)), [serverPhotos])
+  const galleryItems = useMemo(() => groupGalleryPhotos(serverPhotos), [serverPhotos])
   const selectedPhoto = selectedImage?.photo
   const selectedPhotoTitle = String(selectedPhoto?.title || '').trim()
   const selectedPhotoCaption = String(selectedPhoto?.caption || '').trim()

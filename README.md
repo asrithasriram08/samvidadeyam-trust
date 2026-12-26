@@ -226,8 +226,8 @@ same intended `DATABASE_URL`; the script prompts for credentials and stores a bc
 hash.
 
 Permanent photo uploads require `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and
-`CLOUDINARY_API_SECRET` in Render. Without them, the public bundled gallery remains
-available but new production uploads are explicitly disabled. SMTP settings are
+`CLOUDINARY_API_SECRET` in Render. Existing database gallery rows remain readable
+without them, but new production uploads are explicitly disabled. SMTP settings are
 optional and only needed for contact-form email: `SMTP_HOST`, `SMTP_PORT`,
 `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, and `CONTACT_RECIPIENT`.
 
@@ -283,8 +283,8 @@ hosting environment before enabling uploads. The production upload API returns a
 explicit unavailable error until these are configured; local uploads are stored only
 in the local development data directory.
 
-The public gallery reads database photos and merges in the real bundled legacy photos,
-deduplicating by image URL so those albums remain visible if the database is empty or
-partially seeded. Trustee uploads are returned by the backend and use Cloudinary in
-production. Migration `003_seed_legacy_gallery.sql` only seeds when the gallery table
-is empty and must be applied explicitly with the other reviewed migrations.
+The public gallery renders gallery records returned by `/api/content`; it does not use
+client-side bundled photos as a fallback. Migration `003_seed_legacy_gallery.sql`
+seeds the existing legacy photographs into the gallery table only when that table is
+empty. Trustee uploads are persisted in the database and use Cloudinary URLs in
+production.
