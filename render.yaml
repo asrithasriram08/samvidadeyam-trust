@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: samvidadeyam-trust
+    name: samvidadeyam-trust-web
     runtime: node
     buildCommand: npm ci && npm run build
     startCommand: npm start
