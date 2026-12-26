@@ -339,9 +339,6 @@ export default function Gallery() {
           </div>
         </div>
       )}
-      <div className="gallery-manifesto" aria-label="A message about conscious giving">
-        <div className="gallery-manifesto__track">श्रद्धया देयम् · संविदा देयम् · Give with understanding · श्रद्धया देयम् · संविदा देयम् · Give with understanding · श्रद्धया देयम् · संविदा देयम् · Give with understanding · श्रद्धया देयम् · संविदा देयम् · Give with understanding · श्रद्धया देयम् · संविदा देयम् · Give with understanding · श्रद्धया देयम् · संविदा देयम् · Give with understanding · श्रद्धया देयम् · संविदा देयम् · Give with understanding · श्रद्धया देयम् · संविदा देयम् · Give with understanding · श्रद्धया देयम् · संविदा देयम् · Give with understanding · श्रद्धया देयम् · संविदा देयम् · Give with understanding ·</div>
-      </div>
     </>
   )
 }

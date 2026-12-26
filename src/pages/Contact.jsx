@@ -50,11 +50,18 @@ export default function Contact() {
     const values = Object.fromEntries(formData.entries())
     const nextErrors = {}
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) {
+    if (!String(values.name || '').trim()) {
+      nextErrors.name = 'Name is required.'
+    }
+    const email = String(values.email || '').trim()
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       nextErrors.email = 'Invalid email.'
     }
     if (!values.subject.trim()) {
       nextErrors.subject = 'Subject is empty.'
+    }
+    if (!String(values.message || '').trim()) {
+      nextErrors.message = 'Message is required.'
     }
     setErrors(nextErrors)
     setServerError('')
@@ -140,11 +147,16 @@ export default function Contact() {
               <form onSubmit={handleSubmit} noValidate>
                 <div className="form-field">
                   <label htmlFor="name">Name</label>
-                  <input id="name" name="name" type="text" required autoComplete="name" />
+                  <input id="name" name="name" type="text" required autoComplete="name" aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? 'name-error' : undefined} />
+                  {errors.name && <p id="name-error" className="form-error">{errors.name}</p>}
                 </div>
                 <div className="form-field">
-                  <label htmlFor="email">Email</label>
-                  <input id="email" name="email" type="email" required autoComplete="email" aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'email-error' : undefined} />
+                  <label htmlFor="mobile">Mobile number (optional)</label>
+                  <input id="mobile" name="mobile" type="tel" autoComplete="tel" />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="email">Email (optional)</label>
+                  <input id="email" name="email" type="email" autoComplete="email" aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'email-error' : undefined} />
                   {errors.email && <p id="email-error" className="form-error">{errors.email}</p>}
                 </div>
                 <div className="form-field">
@@ -154,7 +166,8 @@ export default function Contact() {
                 </div>
                 <div className="form-field">
                   <label htmlFor="message">Message</label>
-                  <textarea id="message" name="message" rows="5" required />
+                  <textarea id="message" name="message" rows="5" required aria-invalid={Boolean(errors.message)} aria-describedby={errors.message ? 'message-error' : undefined} />
+                  {errors.message && <p id="message-error" className="form-error">{errors.message}</p>}
                 </div>
                 {serverError && <p className="form-error form-error--summary" role="alert">{serverError}</p>}
                 <button type="submit" className="btn btn--primary btn--block" disabled={sending}>

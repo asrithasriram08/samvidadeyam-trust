@@ -1,19 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 
-const initialNews = { title: '', description: '', date: '', image: '', published: true }
 const initialEvent = { title: '', description: '', date: '', time: '', location: '', image: '', status: 'upcoming', published: true }
 const initialGalleryForm = { title: '', caption: '', album: '', eventDate: '' }
-const initialAnnouncement = {
-  title: '',
-  message: '',
-  image: '',
-  buttonText: '',
-  buttonLink: '',
-  startDate: new Date().toISOString().slice(0, 10),
-  endDate: '',
-  enabled: true,
-  published: false,
-}
 const acceptedImageTypes = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const acceptedImageExtensions = new Set(['.jpg', '.jpeg', '.png', '.webp'])
 const maximumImageSize = 8 * 1024 * 1024
@@ -97,20 +85,6 @@ function validateImageFile(file) {
   }
   if (file.size > maximumImageSize) return 'Each photo must be 8 MB or smaller.'
   return ''
-}
-
-function useObjectUrl(file) {
-  const [url, setUrl] = useState('')
-  useEffect(() => {
-    if (!file) {
-      setUrl('')
-      return undefined
-    }
-    const objectUrl = URL.createObjectURL(file)
-    setUrl(objectUrl)
-    return () => URL.revokeObjectURL(objectUrl)
-  }, [file])
-  return url
 }
 
 function formatDate(value) {
@@ -198,31 +172,31 @@ function AdminLogin({ onLogin, initialError = '' }) {
   )
 }
 
-function AdminDashboard({ admin, onLogout }) {
+function AdminDashboard({ admin, onLogout, onAdminUpdate }) {
   const [activeArea, setActiveArea] = useState('gallery')
-  const [news, setNews] = useState([])
+  const [accountDetails, setAccountDetails] = useState(admin)
+  const [accountForm, setAccountForm] = useState(() => ({
+    username: admin?.username === 'trustee' ? 'admin' : (admin?.username || ''),
+    currentPassword: '',
+    newPassword: '',
+    confirmNewPassword: '',
+  }))
   const [events, setEvents] = useState([])
   const [gallery, setGallery] = useState([])
-  const [announcements, setAnnouncements] = useState([])
+  const [messages, setMessages] = useState([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState({ type: '', message: '' })
-  const [newsForm, setNewsForm] = useState(initialNews)
   const [eventForm, setEventForm] = useState(initialEvent)
   const [galleryForm, setGalleryForm] = useState(initialGalleryForm)
-  const [announcementForm, setAnnouncementForm] = useState(initialAnnouncement)
-  const [editNewsId, setEditNewsId] = useState(null)
   const [editEventId, setEditEventId] = useState(null)
   const [editGalleryId, setEditGalleryId] = useState(null)
-  const [editAnnouncementId, setEditAnnouncementId] = useState(null)
   const [selectedPhotos, setSelectedPhotos] = useState([])
   const [selectedGalleryIds, setSelectedGalleryIds] = useState(() => new Set())
   const [eventPoster, setEventPoster] = useState(null)
-  const [announcementImage, setAnnouncementImage] = useState(null)
   const [uploading, setUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
   const [dragging, setDragging] = useState(false)
-  const announcementFormRef = useRef(null)
   const galleryAlbums = useMemo(() => {
     const albums = new Map()
     gallery.forEach((item) => {
@@ -235,23 +209,19 @@ function AdminDashboard({ admin, onLogout }) {
     () => selectedPhotos.map((file) => ({ file, url: URL.createObjectURL(file) })),
     [selectedPhotos],
   )
-  const announcementPreviewUrl = useObjectUrl(announcementImage)
-
   useEffect(() => () => selectedPhotoPreviews.forEach(({ url }) => URL.revokeObjectURL(url)), [selectedPhotoPreviews])
 
   const loadData = async (showInitialLoading = false) => {
     if (showInitialLoading) setLoading(true)
     try {
-      const [newsData, eventData, galleryData, announcementData] = await Promise.all([
-        apiRequest('/api/admin/news'),
+      const [eventData, galleryData, messageData] = await Promise.all([
         apiRequest('/api/admin/events'),
         apiRequest('/api/admin/gallery'),
-        apiRequest('/api/admin/announcements'),
+        apiRequest('/api/admin/messages'),
       ])
-      setNews(Array.isArray(newsData.items) ? newsData.items : [])
       setEvents(Array.isArray(eventData.items) ? eventData.items : [])
       setGallery(Array.isArray(galleryData.items) ? galleryData.items : [])
-      setAnnouncements(Array.isArray(announcementData.items) ? announcementData.items : [])
+      setMessages(Array.isArray(messageData.items) ? messageData.items : [])
       setStatus((current) => current.type === 'error' ? { type: '', message: '' } : current)
     } catch (error) {
       setStatus({ type: 'error', message: error.message })
@@ -263,25 +233,6 @@ function AdminDashboard({ admin, onLogout }) {
   useEffect(() => {
     loadData(true)
   }, [])
-
-  const saveNews = async (event) => {
-    event.preventDefault()
-    setBusy(true)
-    try {
-      const endpoint = editNewsId ? `/api/admin/news/${editNewsId}` : '/api/admin/news'
-      const data = await apiRequest(endpoint, { method: editNewsId ? 'PUT' : 'POST', body: newsForm })
-      setNewsForm(initialNews)
-      setEditNewsId(null)
-      setStatus({ type: 'success', message: editNewsId ? 'News update saved.' : 'News update added.' })
-      await loadData()
-      return data
-    } catch (error) {
-      setStatus({ type: 'error', message: error.message })
-      return null
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const saveEvent = async (event) => {
     event.preventDefault()
@@ -369,72 +320,9 @@ function AdminDashboard({ admin, onLogout }) {
     }
   }
 
-  const saveAnnouncement = async (published) => {
-    setBusy(true)
-    try {
-      let image = announcementForm.image
-      if (announcementImage) {
-        const formData = new FormData()
-        formData.append('image', announcementImage)
-        const uploaded = await apiRequest('/api/admin/upload-image', { method: 'POST', body: formData })
-        image = uploaded.image
-      }
-
-      const endpoint = editAnnouncementId
-        ? `/api/admin/announcements/${editAnnouncementId}`
-        : '/api/admin/announcements'
-      await apiRequest(endpoint, {
-        method: editAnnouncementId ? 'PUT' : 'POST',
-        body: { ...announcementForm, image, published },
-      })
-      setAnnouncementForm(initialAnnouncement)
-      setAnnouncementImage(null)
-      setEditAnnouncementId(null)
-      setStatus({
-        type: 'success',
-        message: published ? 'Announcement published on the website.' : 'Announcement saved as a draft.',
-      })
-      await loadData()
-    } catch (error) {
-      setStatus({ type: 'error', message: error.message })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const submitAnnouncement = (published) => {
-    if (!announcementFormRef.current?.reportValidity()) return
-    saveAnnouncement(published)
-  }
-
-  const setAnnouncementPublished = async (announcement, published) => {
-    setBusy(true)
-    try {
-      await apiRequest(`/api/admin/announcements/${announcement.id}`, {
-        method: 'PUT',
-        body: {
-          title: announcement.title,
-          message: announcement.message,
-          image: announcement.image || '',
-          buttonText: announcement.buttonText || '',
-          buttonLink: announcement.buttonLink || '',
-          startDate: String(announcement.startDate).slice(0, 10),
-          endDate: announcement.endDate ? String(announcement.endDate).slice(0, 10) : '',
-          enabled: published ? true : Boolean(announcement.enabled),
-          published,
-        },
-      })
-      setStatus({ type: 'success', message: published ? 'Announcement published.' : 'Announcement unpublished.' })
-      await loadData()
-    } catch (error) {
-      setStatus({ type: 'error', message: error.message })
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const deleteRecord = async (type, item) => {
-    if (!window.confirm(`Delete "${item.title}"? This cannot be undone.`)) return
+    const label = item.title || item.subject || item.name || 'this item'
+    if (!window.confirm(`Delete "${label}"? This cannot be undone.`)) return
     setBusy(true)
     try {
       await apiRequest(`/api/admin/${type}/${item.id}`, { method: 'DELETE' })
@@ -487,6 +375,34 @@ function AdminDashboard({ admin, onLogout }) {
     }
   }
 
+  const saveAccount = async (event) => {
+    event.preventDefault()
+    if (accountForm.newPassword !== accountForm.confirmNewPassword) {
+      setStatus({ type: 'error', message: 'New passwords do not match.' })
+      return
+    }
+
+    setBusy(true)
+    try {
+      const result = await apiRequest('/api/admin/account', {
+        method: 'PUT',
+        body: {
+          username: accountForm.username,
+          currentPassword: accountForm.currentPassword,
+          newPassword: accountForm.newPassword,
+        },
+      })
+      setAccountDetails(result.admin)
+      setAccountForm({ username: result.admin.username, currentPassword: '', newPassword: '', confirmNewPassword: '' })
+      onAdminUpdate(result.admin)
+      setStatus({ type: 'success', message: result.message })
+    } catch (error) {
+      setStatus({ type: 'error', message: error.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const editGalleryItem = (item) => {
     setSelectedPhotos([])
     setEditGalleryId(item.id)
@@ -499,27 +415,10 @@ function AdminDashboard({ admin, onLogout }) {
     setActiveArea('gallery')
   }
 
-  const editAnnouncement = (item) => {
-    setEditAnnouncementId(item.id)
-    setAnnouncementImage(null)
-    setAnnouncementForm({
-      title: item.title,
-      message: item.message,
-      image: item.image || '',
-      buttonText: item.buttonText || '',
-      buttonLink: item.buttonLink || '',
-      startDate: String(item.startDate).slice(0, 10),
-      endDate: item.endDate ? String(item.endDate).slice(0, 10) : '',
-      enabled: Boolean(item.enabled),
-      published: Boolean(item.published),
-    })
-    setActiveArea('announcements')
-  }
-
   const areas = [
     { id: 'gallery', label: 'Manage Gallery', description: 'Upload and organize photos' },
     { id: 'events', label: 'Manage Events', description: 'Add and update event details' },
-    { id: 'announcements', label: 'Website Announcements', description: 'Publish timely messages' },
+    { id: 'messages', label: 'Messages', description: 'Read contact form submissions' },
     { id: 'account', label: 'Account', description: 'Trustee account and sign out' },
   ]
 
@@ -547,7 +446,10 @@ function AdminDashboard({ admin, onLogout }) {
               key={area.id}
               type="button"
               aria-current={activeArea === area.id ? 'page' : undefined}
-              onClick={() => setActiveArea(area.id)}
+              onClick={() => {
+                setActiveArea(area.id)
+                if (area.id === 'messages') loadData()
+              }}
             >
               <strong>{area.label}</strong>
               <span>{area.description}</span>
@@ -703,7 +605,7 @@ function AdminDashboard({ admin, onLogout }) {
             {activeArea === 'events' && (
               <section className="admin-panel" aria-labelledby="events-management-heading">
                 <h2 id="events-management-heading">Manage Events</h2>
-                <p className="admin-panel__intro">Add an event or update one already on the website. You can save an event as a draft before publishing.</p>
+                <p className="admin-panel__intro">Add or edit events here. Published events marked Upcoming or Completed appear under the matching section on the Events page.</p>
                 <form className="admin-form" onSubmit={saveEvent}>
                   <div className="admin-form__fields">
                     <label>
@@ -731,7 +633,7 @@ function AdminDashboard({ admin, onLogout }) {
                       </select>
                     </label>
                     <label>
-                      Event poster or photo (optional)
+                      Event photo (shown when visitors open this event)
                       <input
                         type="file"
                         accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
@@ -780,159 +682,99 @@ function AdminDashboard({ admin, onLogout }) {
               </section>
             )}
 
-            {activeArea === 'announcements' && (
-              <section className="admin-panel" aria-labelledby="announcements-management-heading">
-                <h2 id="announcements-management-heading">Website Announcements</h2>
-                <p className="admin-panel__intro">Create a short message for the homepage. Review the preview before saving or publishing it.</p>
-                <form ref={announcementFormRef} className="admin-form" onSubmit={(event) => { event.preventDefault(); submitAnnouncement(false) }}>
-                  <div className="admin-form__fields">
-                    <label>
-                      Announcement title
-                      <input value={announcementForm.title} onChange={(event) => setAnnouncementForm({ ...announcementForm, title: event.target.value })} maxLength="200" required />
-                    </label>
-                    <label>
-                      Display start date
-                      <input type="date" value={announcementForm.startDate} onChange={(event) => setAnnouncementForm({ ...announcementForm, startDate: event.target.value })} required />
-                    </label>
-                    <label>
-                      Display end date (optional)
-                      <input type="date" value={announcementForm.endDate} onChange={(event) => setAnnouncementForm({ ...announcementForm, endDate: event.target.value })} />
-                    </label>
-                    <label>
-                      Button text (optional)
-                      <input value={announcementForm.buttonText} onChange={(event) => setAnnouncementForm({ ...announcementForm, buttonText: event.target.value })} maxLength="80" />
-                    </label>
-                    <label>
-                      Button link (optional)
-                      <input value={announcementForm.buttonLink} onChange={(event) => setAnnouncementForm({ ...announcementForm, buttonLink: event.target.value })} placeholder="/events or https://…" maxLength="500" />
-                    </label>
-                    <label>
-                      Announcement image or poster (optional)
-                      <input
-                        type="file"
-                        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                        onChange={(event) => {
-                          const file = event.target.files?.[0] || null
-                          const error = file ? validateImageFile(file) : ''
-                          if (error) setStatus({ type: 'error', message: error })
-                          else setAnnouncementImage(file)
-                          event.target.value = ''
-                        }}
-                      />
-                      {announcementImage && <span className="admin-file-name">{announcementImage.name}</span>}
-                    </label>
-                  </div>
-                  <label>
-                    Short message
-                    <textarea value={announcementForm.message} onChange={(event) => setAnnouncementForm({ ...announcementForm, message: event.target.value })} rows="4" maxLength="2000" required />
-                  </label>
-                  <label className="checkbox-row">
-                    <input type="checkbox" checked={announcementForm.enabled} onChange={(event) => setAnnouncementForm({ ...announcementForm, enabled: event.target.checked })} />
-                    Show this announcement during its display dates
-                  </label>
-                  <div className="admin-announcement-preview">
-                    <span className="eyebrow">Live preview</span>
-                    <div className="admin-announcement-preview__card">
-                      {(announcementPreviewUrl || announcementForm.image) && (
-                        <img src={announcementPreviewUrl || announcementForm.image} alt="" />
-                      )}
-                      <div>
-                        <strong>{announcementForm.title || 'Announcement title'}</strong>
-                        <p>{announcementForm.message || 'Your short announcement message will appear here.'}</p>
-                        {announcementForm.buttonText && <span className="btn btn--outline">{announcementForm.buttonText}</span>}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="admin-form__actions">
-                    <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => submitAnnouncement(false)}>
-                      {editAnnouncementId ? 'Save as draft' : 'Save as draft'}
-                    </button>
-                    <button className="btn btn--primary" type="button" disabled={busy} onClick={() => submitAnnouncement(true)}>
-                      {busy ? 'Saving…' : editAnnouncementId ? 'Publish on website' : 'Publish on website'}
-                    </button>
-                    {editAnnouncementId && <button className="btn btn--ghost" type="button" onClick={() => { setEditAnnouncementId(null); setAnnouncementForm(initialAnnouncement); setAnnouncementImage(null) }}>Cancel</button>}
-                  </div>
-                </form>
-
+            {activeArea === 'messages' && (
+              <section className="admin-panel" aria-labelledby="messages-heading">
+                <h2 id="messages-heading">Messages</h2>
+                <p className="admin-panel__intro">Messages sent through the Contact page are delivered to this inbox.</p>
                 <div className="admin-list">
-                  <h3>Saved announcements</h3>
-                  {announcements.length === 0 ? <p className="admin-empty">No announcements yet.</p> : announcements.map((item) => {
-                    const published = item.published === true || Number(item.published) === 1
-                    const enabled = item.enabled === true || Number(item.enabled) === 1
-                    return (
-                      <article className="admin-list__item" key={item.id}>
-                        <div>
-                          <strong>{item.title}</strong>
-                          <p>{formatDate(item.startDate)}{item.endDate ? ` – ${formatDate(item.endDate)}` : ''}</p>
-                          <p className="admin-status-label">{published && enabled ? 'Published' : published ? 'Paused' : 'Draft'}</p>
-                        </div>
-                        <div className="admin-actions">
-                          <button className="btn btn--ghost" type="button" onClick={() => editAnnouncement(item)}>Edit</button>
-                          <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => setAnnouncementPublished(item, !published)}>
-                            {published ? 'Unpublish' : 'Publish'}
-                          </button>
-                          <button className="btn btn--ghost danger" type="button" disabled={busy} onClick={() => deleteRecord('announcements', item)}>Delete</button>
-                        </div>
-                      </article>
-                    )
-                  })}
-                </div>
-
-                <details className="admin-secondary">
-                  <summary>Manage news updates</summary>
-                  <p className="admin-panel__intro">These are the existing dated news items shown on the News page.</p>
-                  <form className="admin-form" onSubmit={saveNews}>
-                    <label>
-                      News title
-                      <input value={newsForm.title} onChange={(event) => setNewsForm({ ...newsForm, title: event.target.value })} required />
-                    </label>
-                    <label>
-                      News date
-                      <input type="date" value={newsForm.date} onChange={(event) => setNewsForm({ ...newsForm, date: event.target.value })} required />
-                    </label>
-                    <label>
-                      Image URL (optional)
-                      <input value={newsForm.image} onChange={(event) => setNewsForm({ ...newsForm, image: event.target.value })} placeholder="https://… or /uploads/…" />
-                    </label>
-                    <label>
-                      Description
-                      <textarea value={newsForm.description} onChange={(event) => setNewsForm({ ...newsForm, description: event.target.value })} rows="4" required />
-                    </label>
-                    <label className="checkbox-row">
-                      <input type="checkbox" checked={newsForm.published} onChange={(event) => setNewsForm({ ...newsForm, published: event.target.checked })} />
-                      Publish this news update
-                    </label>
-                    <div className="admin-form__actions">
-                      <button className="btn btn--primary" type="submit" disabled={busy}>{editNewsId ? 'Save news update' : 'Add news update'}</button>
-                      {editNewsId && <button className="btn btn--ghost" type="button" onClick={() => { setEditNewsId(null); setNewsForm(initialNews) }}>Cancel</button>}
-                    </div>
-                  </form>
-                  <div className="admin-list">
-                    {news.length === 0 ? <p className="admin-empty">No news updates yet.</p> : news.map((item) => (
-                      <article className="admin-list__item" key={item.id}>
-                        <div>
-                          <strong>{item.title}</strong>
-                          <p>{formatDate(item.date)} · {item.published === true || Number(item.published) === 1 ? 'Published' : 'Draft'}</p>
-                        </div>
-                        <div className="admin-actions">
-                          <button className="btn btn--ghost" type="button" onClick={() => { setEditNewsId(item.id); setNewsForm({ title: item.title, description: item.description, date: String(item.date).slice(0, 10), image: item.image || '', published: item.published === true || Number(item.published) === 1 }) }}>Edit</button>
-                          <button className="btn btn--ghost danger" type="button" disabled={busy} onClick={() => deleteRecord('news', item)}>Delete</button>
-                        </div>
-                      </article>
-                    ))}
+                  <div className="admin-list-heading">
+                    <h3>Contact submissions</h3>
+                    <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => loadData()}>
+                      Refresh
+                    </button>
                   </div>
-                </details>
+                  {messages.length === 0 ? <p className="admin-empty">No messages yet.</p> : messages.map((item) => (
+                    <article className="admin-list__item" key={item.id}>
+                      <div>
+                        <strong>{item.subject}</strong>
+                        <p>{item.name}</p>
+                        {item.mobile && <p><a href={`tel:${item.mobile}`}>{item.mobile}</a></p>}
+                        {item.email && <p><a href={`mailto:${item.email}`}>{item.email}</a></p>}
+                        <p className="admin-status-label">Received {formatDate(item.created_at)}</p>
+                        <p className="admin-message__body">{item.message}</p>
+                      </div>
+                      <div className="admin-actions">
+                        <button className="btn btn--ghost danger" type="button" disabled={busy} onClick={() => deleteRecord('messages', item)}>
+                          Delete message
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
               </section>
             )}
 
             {activeArea === 'account' && (
               <section className="admin-panel admin-account" aria-labelledby="account-heading">
                 <h2 id="account-heading">Account</h2>
-                <p className="admin-panel__intro">Signed in as a Samvidadeyam Trust administrator.</p>
+                <p className="admin-panel__intro">Confirm your current password to update your username and password.</p>
                 <dl>
-                  <div><dt>Name</dt><dd>{admin?.name || 'Trustee'}</dd></div>
-                  <div><dt>Username</dt><dd>{admin?.username || ''}</dd></div>
+                  <div><dt>Name</dt><dd>{accountDetails?.name || 'Admin'}</dd></div>
+                  <div><dt>Current username</dt><dd>{accountDetails?.username || ''}</dd></div>
                 </dl>
+                <form className="admin-form" onSubmit={saveAccount}>
+                  <label>
+                    New username
+                    <input
+                      autoComplete="username"
+                      maxLength={80}
+                      required
+                      value={accountForm.username}
+                      onChange={(event) => setAccountForm({ ...accountForm, username: event.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Current password
+                    <input
+                      autoComplete="current-password"
+                      type="password"
+                      required
+                      value={accountForm.currentPassword}
+                      onChange={(event) => setAccountForm({ ...accountForm, currentPassword: event.target.value })}
+                    />
+                  </label>
+                  <label>
+                    New password (at least 8 characters)
+                    <input
+                      autoComplete="new-password"
+                      type="password"
+                      minLength={8}
+                      required
+                      value={accountForm.newPassword}
+                      onChange={(event) => setAccountForm({ ...accountForm, newPassword: event.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Confirm new password
+                    <input
+                      autoComplete="new-password"
+                      type="password"
+                      required
+                      value={accountForm.confirmNewPassword}
+                      aria-invalid={Boolean(accountForm.confirmNewPassword) && accountForm.confirmNewPassword !== accountForm.newPassword}
+                      aria-describedby={accountForm.confirmNewPassword && accountForm.confirmNewPassword !== accountForm.newPassword ? 'account-password-confirm-error' : undefined}
+                      onChange={(event) => setAccountForm({ ...accountForm, confirmNewPassword: event.target.value })}
+                    />
+                    {accountForm.confirmNewPassword && accountForm.confirmNewPassword !== accountForm.newPassword && (
+                      <p id="account-password-confirm-error" className="form-message form-message--error" role="alert">
+                        New passwords do not match.
+                      </p>
+                    )}
+                  </label>
+                  <button className="btn btn--primary" type="submit" disabled={busy}>
+                    {busy ? 'Saving…' : 'Save account changes'}
+                  </button>
+                </form>
                 <button className="btn btn--primary" type="button" disabled={busy} onClick={logout}>Log out securely</button>
               </section>
             )}
@@ -980,5 +822,5 @@ export default function Admin() {
     return <AdminLogin initialError={sessionError} onLogin={(user) => { setAdmin(user); setIsAuthenticated(true) }} />
   }
 
-  return <AdminDashboard admin={admin} onLogout={() => { setAdmin(null); setIsAuthenticated(false) }} />
+  return <AdminDashboard admin={admin} onAdminUpdate={setAdmin} onLogout={() => { setAdmin(null); setIsAuthenticated(false) }} />
 }

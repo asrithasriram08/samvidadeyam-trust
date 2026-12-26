@@ -30,10 +30,6 @@ export const nav = [
   { label: 'Contact', to: '/contact' },
 ];
 
-export const ticker = {
-  items: ['Samvidadeyam', 'A Vedic Path to Conscious Giving'],
-};
-
 export const hero = {
   eyebrow: 'Samvidadeyam Trust',
   headline: 'Give with Understanding',
@@ -166,9 +162,6 @@ export const activities = {
       category: 'patashalas',
       title: 'Veda Pāṭaśhāla Support',
       body: 'Regular support for the preservation and advancement of Veda Patashalas.',
-      image: '/assets/gallery/field-reports/field-reports-main.jpg',
-      imageAlt: 'Field report from Veda Pāṭaśhāla support',
-      galleryTarget: 'field-reports',
       filled: true,
     },
     {
@@ -177,9 +170,6 @@ export const activities = {
       category: 'students',
       title: 'Vedic Student Welfare',
       body: 'Assisting Vedic students for one year after their twelve-year completion of Vedic studies.',
-      image: '/assets/gallery/vedic-practice-session/vedic-practice-session-main2.jpg',
-      imageAlt: 'Vedic practice session',
-      galleryTarget: 'vedic-practice-session',
       filled: true,
     },
     {
@@ -188,9 +178,6 @@ export const activities = {
       category: 'culture',
       title: 'Vedic Chanting for Laukika Jeevanam',
       body: 'Through sincere Saptāhānta Abhyāsa (सप्ताहान्त अभ्यासः) — regular weekend practice — with श्रद्धा, discipline, and focus.',
-      image: '/assets/gallery/vedic-chant-events/vedic-chant-events-main.jpg',
-      imageAlt: 'Vedic chant event',
-      galleryTarget: 'vedic-chant-events',
       filled: true,
     },
     {
@@ -199,9 +186,6 @@ export const activities = {
       category: 'culture',
       title: 'Cultural Preservation',
       body: 'Documenting, archiving, and sharing sacred texts, rituals, and practices for future generations.',
-      image: '/assets/gallery/photo-archive/photo-archive-main.jpg',
-      imageAlt: 'Photo archive',
-      galleryTarget: 'photo-archive',
       filled: false,
       note: 'Fuller detail on this area is being finalised by the Trust and will be added here.',
     },
@@ -211,9 +195,6 @@ export const activities = {
       category: 'events',
       title: 'Vedic Events',
       body: 'Conducting Vedic events for the community.',
-      image: '/assets/gallery/vedic-chant-events/vedic-chant-events-main.jpg',
-      imageAlt: 'Vedic chant event',
-      galleryTarget: 'vedic-chant-events',
       filled: true,
       link: { label: 'Events', to: '/events' },
     },
@@ -223,9 +204,6 @@ export const activities = {
       category: 'community',
       title: 'Vaideeka Community Support',
       body: 'Dedicated to supporting Vaideeka communities in need, who uphold and preserve our Vedic heritage and traditions.',
-      image: '/assets/gallery/field-reports/field-reports-main.jpg',
-      imageAlt: 'Field report from Trust activities',
-      galleryTarget: 'field-reports',
       filled: true,
     },
   ],
@@ -243,30 +221,6 @@ export const impactThemes = [
   {
     title: 'Vedic Chanting',
     body: 'Through sincere Saptāhānta Abhyāsa — regular weekend practice.',
-  },
-];
-
-export const events = [
-  {
-    title: 'Vedic Practice Session',
-    body: 'Regular weekend chanting sessions for continuous learning.',
-    image: '/assets/gallery/vedic-practice-session/vedic-practice-session-main2.jpg',
-    imageAlt: 'Vedic practice session',
-    galleryTarget: 'vedic-practice-session',
-  },
-  {
-    title: 'Vedic Chant Events',
-    body: 'Participate in Vedic Pāṭaśhāla chanting on special occasions.',
-    image: '/assets/gallery/vedic-chant-events/vedic-chant-events-main.jpg',
-    imageAlt: 'Vedic chant event',
-    galleryTarget: 'vedic-chant-events',
-  },
-  {
-    title: 'Trust Programmes',
-    body: 'Programmes for the welfare of Pāṭaśhālas and member families.',
-    image: '/assets/gallery/field-reports/field-reports-main.jpg',
-    imageAlt: 'Field report from Trust activities',
-    galleryTarget: 'field-reports',
   },
 ];
 

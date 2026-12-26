@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "start": "node server.js",
     "test": "node --test server/*.test.js",
+    "reset-local-admin": "node server/reset-local-admin.js",
     "db:migrate": "node server/migrate.js",
     "db:import-sqlite": "node server/import-sqlite.js",
     "provision-admin": "node server/provision-admin.js"
@@ -26,7 +27,6 @@
     "express-session": "^1.19.0",
     "helmet": "^8.3.0",
     "multer": "^2.4.0",
-    "nodemailer": "^10.0.14",
     "pg": "^8.13.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

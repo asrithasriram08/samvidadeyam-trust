@@ -260,8 +260,8 @@
   outline: 3px solid rgba(181, 138, 69, 0.32);
   border-color: var(--gold);
 }
-.admin-form .admin-gallery-album,
-.admin-form .admin-gallery-album option { font-size: 1.15rem; }
+.admin-form select,
+.admin-form select option { font-size: 1.15rem; }
 .admin-form .admin-gallery-album { min-height: 54px; }
 .admin-form__fields {
   display: grid;
@@ -342,6 +342,7 @@
 .admin-list__item > div:first-child { min-width: 0; }
 .admin-list__item strong { color: var(--ink); font-size: 1.05rem; }
 .admin-status-label { margin-top: 0.25rem; font-weight: 700; text-transform: capitalize; }
+.admin-message__body { margin-top: 0.75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .admin-empty { padding: 1rem; border-radius: 12px; background: #fff; color: var(--text-soft); }
 .admin-editing { padding: 0.85rem; border-radius: 10px; background: var(--paper-dim); color: var(--ink); }
 .admin-announcement-preview { display: grid; gap: 0.75rem; padding: 1rem; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }

@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react'
 import { Routes, Route, useLocation } from 'react-router-dom'
-import Ticker from './components/Ticker.jsx'
 import Navbar from './components/Navbar.jsx'
 import Footer from './components/Footer.jsx'
 import Home from './pages/Home.jsx'
@@ -27,12 +26,12 @@ function ScrollToTop() {
 
 export default function App() {
   const isAdminRoute = window.location.pathname.startsWith('/admin')
+  const { pathname } = useLocation()
 
   return (
     <>
       {!isAdminRoute && <>
         <a href="#main-content" className="skip-link">Skip to content</a>
-        <Ticker />
         <Navbar />
         <ScrollToTop />
       </>}

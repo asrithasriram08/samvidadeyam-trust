@@ -25,7 +25,7 @@ isolated `data/cms-local` directory; it does not connect to the database configu
 **Terminal 1 — API and local database (PowerShell):**
 
 ```powershell
-$env:ADMIN_USERNAME = 'trustee'
+$env:ADMIN_USERNAME = 'admin'
 $env:ADMIN_PASSWORD = 'choose-a-strong-local-password'
 npm run dev:api
 ```
@@ -39,6 +39,13 @@ npm run dev
 Vite will start the website (usually **http://localhost:5173**) and print the URL in
 your terminal. Open it in a browser. The page hot-reloads as you edit files. Sign in
 to `/admin` using the local username and password you set in Terminal 1.
+The Account area lets you change both credentials after signing in; the development
+environment values seed the first local admin account and do not overwrite saved
+account changes on later restarts.
+
+If you forget the local admin password, run `npm run reset-local-admin` from the
+repository. It resets the local SQLite admin in `data/cms-local`, prompts for a new
+username and password without echoing the password, and leaves website content intact.
 
 To build a production bundle (for later deployment — see §7):
 
@@ -174,17 +181,15 @@ To add a new page: create a new file in `src/pages/`, add a `<Route>` for it in
 
 ---
 
-## 7. Connecting the contact form
+## 7. Contact form messages
 
-The Contact form submits to the Express `/api/contact` endpoint and sends messages
-through SMTP to `samvidadeyamtrust@gmail.com`. Copy `.env.example` to `.env` and fill
-in `SMTP_USER` and `SMTP_PASSWORD` (for Gmail, use an app password), along with the
-SMTP settings shown there. `CONTACT_RECIPIENT` can be changed if the destination
-address changes.
+The Contact form submits to the Express `/api/contact` endpoint. Messages are stored
+directly in the trustee Admin under **Messages**. No email or SMTP configuration is
+required.
 
-The form validates the visitor email and requires a subject before sending. The
-visitor's address is used as `Reply-To`, while the configured SMTP account remains
-the sender.
+The form requires a name, valid email, subject, and message. PostgreSQL deployments
+must apply the inbox table migration with `npm run db:migrate`; local SQLite creates
+it on startup.
 
 ---
 
@@ -227,9 +232,7 @@ hash.
 
 Permanent photo uploads require `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and
 `CLOUDINARY_API_SECRET` in Render. Existing database gallery rows remain readable
-without them, but new production uploads are explicitly disabled. SMTP settings are
-optional and only needed for contact-form email: `SMTP_HOST`, `SMTP_PORT`,
-`SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, and `CONTACT_RECIPIENT`.
+without them, but new production uploads are explicitly disabled.
 
 ---
 
@@ -276,6 +279,11 @@ The command prompts for the username and password and stores a bcrypt hash. The
 browser admin uses a PostgreSQL-backed session store when PostgreSQL is configured,
 secure cookies behind Render's proxy, CSRF tokens, login rate limiting, Helmet
 security headers, and an allowlisted CORS origin.
+
+If you forget a published site's admin password, run `npm run provision-admin` from
+a trusted shell with that site's production `DATABASE_URL`. Enter the existing
+username to reset its password, or choose a new username if the old one is unknown.
+This is an operator-only recovery path; there is no public password-reset endpoint.
 
 Production photo uploads require permanent Cloudinary storage. Configure
 `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in the

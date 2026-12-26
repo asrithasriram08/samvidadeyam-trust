@@ -20,11 +20,12 @@ const sqlite = usePostgres ? null : new Database(path.join(dataDir, 'samvida.db'
 if (sqlite) {
   sqlite.pragma('journal_mode = WAL')
   sqlite.exec(`
-    CREATE TABLE IF NOT EXISTS admins (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, name TEXT NOT NULL DEFAULT 'Trustee', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE IF NOT EXISTS admins (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, name TEXT NOT NULL DEFAULT 'Admin', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE IF NOT EXISTS news (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, description TEXT NOT NULL, date TEXT NOT NULL, image TEXT DEFAULT '', published INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, description TEXT NOT NULL, date TEXT NOT NULL, time TEXT DEFAULT '', location TEXT DEFAULT '', image TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'upcoming', published INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE IF NOT EXISTS gallery (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, caption TEXT DEFAULT '', album TEXT NOT NULL DEFAULT 'General', image TEXT NOT NULL, event_date TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE IF NOT EXISTS announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, message TEXT NOT NULL, image TEXT DEFAULT '', button_text TEXT DEFAULT '', button_link TEXT DEFAULT '', start_date TEXT NOT NULL, end_date TEXT, enabled INTEGER NOT NULL DEFAULT 0, published INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE IF NOT EXISTS contact_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, mobile TEXT, email TEXT NOT NULL, subject TEXT NOT NULL, message TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
   `)
 }
 
@@ -38,6 +39,7 @@ function ensureSqliteColumn(table, column, definition) {
 if (sqlite) {
   ensureSqliteColumn('events', 'status', "TEXT NOT NULL DEFAULT 'upcoming'")
   ensureSqliteColumn('gallery', 'event_date', 'TEXT')
+  ensureSqliteColumn('contact_messages', 'mobile', 'TEXT')
 }
 
 function runSqliteMigrations() {
@@ -112,15 +114,35 @@ export async function ensureInitialAdmin() {
   const password = process.env.ADMIN_PASSWORD
   const passwordHash = process.env.ADMIN_PASSWORD_HASH || (password ? createPasswordHash(password) : null)
   if (!username || !passwordHash) return
-  sqlite.prepare(`
-    INSERT INTO admins (username, password_hash, name) VALUES (?, ?, ?)
-    ON CONFLICT(username) DO UPDATE SET password_hash = excluded.password_hash, name = excluded.name
-  `).run(username, passwordHash, 'Trustee')
+  if (sqlite.prepare('SELECT 1 FROM admins LIMIT 1').get()) return
+  sqlite.prepare('INSERT INTO admins (username, password_hash, name) VALUES (?, ?, ?)').run(username, passwordHash, 'Admin')
 }
 
 export async function getAdminByUsername(username) {
   if (pool) return (await pool.query('SELECT * FROM admins WHERE username = $1', [username])).rows[0]
   return sqlite.prepare('SELECT * FROM admins WHERE username = ?').get(username)
+}
+
+export async function getAdminById(id) {
+  if (pool) return (await pool.query('SELECT * FROM admins WHERE id = $1', [id])).rows[0]
+  return sqlite.prepare('SELECT * FROM admins WHERE id = ?').get(id)
+}
+
+export async function getFirstAdmin() {
+  if (pool) return (await pool.query('SELECT id, username, name FROM admins ORDER BY id ASC LIMIT 1')).rows[0]
+  return sqlite.prepare('SELECT id, username, name FROM admins ORDER BY id ASC LIMIT 1').get()
+}
+
+export async function updateAdminCredentials(id, username, passwordHash) {
+  if (pool) {
+    return (await pool.query(
+      'UPDATE admins SET username = $1, password_hash = $2, name = $3 WHERE id = $4 RETURNING id, username, name',
+      [username, passwordHash, 'Admin', id],
+    )).rows[0] || null
+  }
+  const result = sqlite.prepare('UPDATE admins SET username = ?, password_hash = ?, name = ? WHERE id = ?').run(username, passwordHash, 'Admin', id)
+  if (!result.changes) return null
+  return sqlite.prepare('SELECT id, username, name FROM admins WHERE id = ?').get(id)
 }
 
 export async function listNews() {
@@ -136,6 +158,27 @@ export async function listEvents() {
 export async function listGallery() {
   if (pool) return (await pool.query('SELECT * FROM gallery ORDER BY id DESC')).rows
   return sqliteRows('SELECT * FROM gallery ORDER BY id DESC')
+}
+
+export async function createContactMessage(data) {
+  if (pool) return (await pool.query(
+    'INSERT INTO contact_messages (name, mobile, email, subject, message) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+    [data.name, data.mobile || null, data.email, data.subject, data.message],
+  )).rows[0]
+  const result = sqlite.prepare(
+    'INSERT INTO contact_messages (name, mobile, email, subject, message) VALUES (?, ?, ?, ?, ?)',
+  ).run(data.name, data.mobile || null, data.email, data.subject, data.message)
+  return sqlite.prepare('SELECT * FROM contact_messages WHERE id = ?').get(result.lastInsertRowid)
+}
+
+export async function listContactMessages() {
+  if (pool) return (await pool.query('SELECT * FROM contact_messages ORDER BY created_at DESC, id DESC')).rows
+  return sqliteRows('SELECT * FROM contact_messages ORDER BY created_at DESC, id DESC')
+}
+
+export async function deleteContactMessage(id) {
+  if (pool) return (await pool.query('DELETE FROM contact_messages WHERE id = $1', [id])).rowCount > 0
+  return sqlite.prepare('DELETE FROM contact_messages WHERE id = ?').run(id).changes > 0
 }
 
 export async function createNewsEntry(data) {

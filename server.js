@@ -6,13 +6,12 @@ import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
 import connectPgSimple from 'connect-pg-simple'
 import multer from 'multer'
-import nodemailer from 'nodemailer'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { v2 as cloudinary } from 'cloudinary'
-import { ensureDatabaseReady, checkDatabaseReady, ensureInitialAdmin, getAdminByUsername, getPublicContent, listNews, listEvents, listGallery, listAnnouncements, createNewsEntry, updateNewsEntry, deleteNewsEntry, createEventEntry, updateEventEntry, deleteEventEntry, createGalleryEntries, updateGalleryEntry, deleteGalleryEntry, deleteGalleryEntries, createAnnouncementEntry, updateAnnouncementEntry, deleteAnnouncementEntry, uploadsDir, pool, usePostgres } from './server/db.js'
-import { sanitizeText, validateNewsInput, validateEventInput, validateGalleryInput, validateAnnouncementInput, verifyPassword } from './server/auth.js'
+import { ensureDatabaseReady, checkDatabaseReady, ensureInitialAdmin, getAdminByUsername, getAdminById, updateAdminCredentials, getPublicContent, listNews, listEvents, listGallery, listAnnouncements, createNewsEntry, updateNewsEntry, deleteNewsEntry, createEventEntry, updateEventEntry, deleteEventEntry, createGalleryEntries, updateGalleryEntry, deleteGalleryEntry, deleteGalleryEntries, createAnnouncementEntry, updateAnnouncementEntry, deleteAnnouncementEntry, createContactMessage, listContactMessages, deleteContactMessage, uploadsDir, pool, usePostgres } from './server/db.js'
+import { sanitizeText, validateNewsInput, validateEventInput, validateGalleryInput, validateAnnouncementInput, validateContactInput, validateAdminAccountInput, createPasswordHash, verifyPassword } from './server/auth.js'
 import { csrfProtection, csrfTokenEndpoint } from './server/security.js'
 
 const app = express()
@@ -20,7 +19,6 @@ const PORT = Number(process.env.PORT || 3000)
 const isProduction = process.env.NODE_ENV === 'production'
 const SESSION_SECRET = process.env.SESSION_SECRET || (isProduction ? null : 'dev-session-secret-change-me')
 const hasCloudinaryConfig = Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET)
-const contactRecipient = process.env.CONTACT_RECIPIENT || 'samvidadeyamtrust@gmail.com'
 const allowedOrigins = new Set([
   'http://localhost:5173',
   'http://localhost:3000',
@@ -224,50 +222,19 @@ app.get('/api/content', async (_req, res) => {
 })
 
 app.post('/api/contact', requireBodyData, async (req, res) => {
-  const name = sanitizeText(req.body.name || '', 120)
-  const email = sanitizeText(req.body.email || '', 254)
-  const subject = sanitizeText(req.body.subject || '', 200)
-  const message = sanitizeText(req.body.message || '', 5000)
-  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
-  if (!emailPattern.test(email)) {
-    return res.status(400).json({ success: false, field: 'email', message: 'Invalid email.' })
-  }
-  if (!subject) {
-    return res.status(400).json({ success: false, field: 'subject', message: 'Subject is empty.' })
-  }
-  if (!name || !message) {
-    return res.status(400).json({ success: false, message: 'Name and message are required.' })
-  }
-
-  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {
-    return res.status(503).json({ success: false, message: 'Email service is not configured yet.' })
+  const validation = validateContactInput(req.body)
+  if (!validation.ok) {
+    return res.status(400).json({ success: false, field: validation.field, message: validation.message })
   }
 
   try {
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT || 587),
-      secure: process.env.SMTP_SECURE === 'true',
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASSWORD,
-      },
-    })
-
-    await transporter.sendMail({
-      from: process.env.SMTP_FROM || process.env.SMTP_USER,
-      to: contactRecipient,
-      replyTo: email,
-      subject,
-      text: `Name: ${name}\nEmail: ${email}\n\n${message}`,
-    })
-
-    return res.json({ success: true })
+    await createContactMessage(validation.data)
   } catch (error) {
-    console.error('Contact email failed:', error)
+    console.error('Contact message save failed:', error)
     return res.status(500).json({ success: false, message: 'Unable to send the message right now.' })
   }
+
+  return res.status(201).json({ success: true })
 })
 
 app.post('/api/admin/login', loginLimiter, async (req, res) => {
@@ -316,6 +283,69 @@ app.get('/api/admin/session', (req, res) => {
   }
 
   return res.json({ success: true, admin: req.session.admin })
+})
+
+app.put('/api/admin/account', isAuthenticated, requireBodyData, async (req, res) => {
+  const validation = validateAdminAccountInput(req.body)
+  if (!validation.ok) {
+    return res.status(400).json({ success: false, message: validation.message })
+  }
+
+  try {
+    const account = await getAdminById(req.session.admin.id)
+    if (!account || !verifyPassword(validation.data.currentPassword, account.password_hash)) {
+      return res.status(400).json({ success: false, message: 'Current password is incorrect.' })
+    }
+
+    let updated
+    try {
+      updated = await updateAdminCredentials(
+        account.id,
+        validation.data.username,
+        createPasswordHash(validation.data.newPassword),
+      )
+    } catch (error) {
+      if (error.code === '23505' || error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+        return res.status(409).json({ success: false, message: 'That username is already in use.' })
+      }
+      throw error
+    }
+    if (!updated) return res.status(401).json({ success: false, message: 'Please sign in again.' })
+
+    req.session.admin = updated
+    await new Promise((resolve, reject) => {
+      req.session.save((error) => error ? reject(error) : resolve())
+    })
+    return res.json({ success: true, admin: updated, message: 'Account credentials updated.' })
+  } catch (error) {
+    console.error('Admin credentials update failed:', error)
+    return res.status(500).json({ success: false, message: 'Unable to update account credentials.' })
+  }
+})
+
+app.get('/api/admin/messages', isAuthenticated, async (_req, res) => {
+  res.set('Cache-Control', 'no-store')
+  try {
+    res.json({ success: true, items: await listContactMessages() })
+  } catch (error) {
+    console.error('Contact messages load failed:', error)
+    res.status(500).json({ success: false, message: 'Unable to load contact messages.' })
+  }
+})
+
+app.delete('/api/admin/messages/:id', isAuthenticated, async (req, res) => {
+  const id = Number(req.params.id)
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return res.status(400).json({ success: false, message: 'Invalid message ID.' })
+  }
+  try {
+    const deleted = await deleteContactMessage(id)
+    if (!deleted) return res.status(404).json({ success: false, message: 'Message not found.' })
+    return res.json({ success: true, message: 'Message deleted.' })
+  } catch (error) {
+    console.error('Contact message deletion failed:', error)
+    return res.status(500).json({ success: false, message: 'Unable to delete contact message.' })
+  }
 })
 
 app.get('/api/admin/news', isAuthenticated, async (_req, res) => {

@@ -81,6 +81,9 @@ export default function Home() {
               </p>
               <p className="home-masthead__name">Samvidadeyam</p>
               <p className="home-masthead__motto">Give with understanding</p>
+              <p className="home-masthead__description">
+                “Samvidadeyam” is a phrase derived from the Taittiriya Upanishad, which is a part of the Vedas. It means to give with understanding, implying that the giver should be aware of the situation, the recipient, and the appropriateness of the act.
+              </p>
             </div>
           </div>
           <div className="home-masthead__actions">
@@ -220,7 +223,7 @@ export default function Home() {
           <div className="grid grid--3">
             {activities.items.slice(0, 3).map((a, i) => (
               <ScrollReveal key={a.id} delay={i * 70}>
-                <ActivityCard {...a} showCardImage={false} />
+                <ActivityCard {...a} />
               </ScrollReveal>
             ))}
           </div>

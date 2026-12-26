@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
-import ScrollReveal from '../components/ScrollReveal.jsx'
 import DetailModal from '../components/DetailModal.jsx'
-import { events } from '../data/siteContent.js'
 
 export default function Events() {
-  const [selectedEvent, setSelectedEvent] = useState(null)
   const [contentEvents, setContentEvents] = useState([])
   const [contentError, setContentError] = useState('')
+  const [eventsLoading, setEventsLoading] = useState(true)
+  const [selectedStatus, setSelectedStatus] = useState('upcoming')
+  const [selectedEvent, setSelectedEvent] = useState(null)
 
   useEffect(() => {
     let active = true
@@ -20,43 +20,43 @@ export default function Events() {
       .catch(() => {
         if (active) setContentError('Newly published events are temporarily unavailable.')
       })
+      .finally(() => {
+        if (active) setEventsLoading(false)
+      })
     return () => { active = false }
   }, [])
 
-  const visibleEvents = useMemo(() => {
-    const merged = new Map(events.map((event) => [event.title.toLowerCase(), event]))
+  const eventsByStatus = useMemo(() => {
+    const grouped = { upcoming: [], completed: [] }
     contentEvents.forEach((event) => {
-      const key = String(event.title || '').toLowerCase()
-      if (!key) return
-      const existing = merged.get(key)
-      const date = event.date ? String(event.date).slice(0, 10) : ''
-      const dateLabel = date
-        ? new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
-        : ''
-      merged.set(key, {
-        ...existing,
-        ...event,
-        title: event.title,
-        body: [
-          event.description,
-          [dateLabel, event.time].filter(Boolean).join(' · '),
-          event.location,
-          event.status && event.status !== 'upcoming' ? event.status : '',
-        ].filter(Boolean).join(' · '),
-      })
+      const status = String(event.status || 'upcoming').toLowerCase()
+      if (status === 'upcoming' || status === 'completed') grouped[status].push(event)
     })
-    return [...merged.values()]
+    return grouped
   }, [contentEvents])
+  const selectedEvents = eventsByStatus[selectedStatus]
+  const selectedStatusLabel = selectedStatus === 'upcoming' ? 'Upcoming events' : 'Completed events'
+
+  const formatEventDate = (date) => {
+    if (!date) return ''
+    return new Date(`${String(date).slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    })
+  }
+  const selectedEventMetadata = selectedEvent
+    ? [formatEventDate(selectedEvent.date), selectedEvent.time, selectedEvent.location].filter(Boolean).join(' · ')
+    : ''
 
   return (
     <>
       <section className="page-hero">
         <div className="container">
           <span className="eyebrow">Events</span>
-          <h1 style={{ marginTop: '0.85rem' }}>Upcoming gatherings and Vedic learning events</h1>
+          <h1 style={{ marginTop: '0.85rem' }}>Vedic gatherings and learning events</h1>
           <p>
-            Samvidadeyam hosts and supports events that deepen understanding, strengthen community,
-            and keep Vedic teaching alive in practice.
+            Browse upcoming and completed events hosted and supported by Samvidadeyam.
           </p>
         </div>
       </section>
@@ -64,23 +64,57 @@ export default function Events() {
       <section className="section">
         <div className="container">
           {contentError && <p className="form-message form-message--error" role="status">{contentError}</p>}
-          <div className="grid grid--3 events-grid">
-            {visibleEvents.map((event, index) => (
-              <ScrollReveal key={event.title} delay={index * 70}>
-                <article className="card card--plain event-card">
-                  <button
-                    className="event-card__trigger"
-                    type="button"
-                    aria-haspopup="dialog"
-                    onClick={() => setSelectedEvent(event)}
-                  >
-                    <span className="event-card__title">{event.title}</span>
-                    <span className="event-card__body">{event.body}</span>
-                  </button>
-                </article>
-              </ScrollReveal>
-            ))}
+          <div className="grid grid--2 events-grid" aria-label="Event categories">
+            {['upcoming', 'completed'].map((status) => {
+              const label = status === 'upcoming' ? 'Upcoming Events' : 'Completed Events'
+              const count = eventsByStatus[status].length
+              return (
+                <button
+                  className="card event-category-card"
+                  key={status}
+                  type="button"
+                  aria-pressed={selectedStatus === status}
+                  onClick={() => setSelectedStatus(status)}
+                >
+                  <span className="event-category-card__title">{label}</span>
+                  <span className="event-category-card__count">
+                    {eventsLoading ? 'Loading…' : `${count} ${count === 1 ? 'event' : 'events'}`}
+                  </span>
+                </button>
+              )
+            })}
           </div>
+          <section className="event-results" aria-live="polite" aria-labelledby="event-results-heading">
+            <h2 id="event-results-heading" className="event-results__heading">{selectedStatusLabel}</h2>
+            {eventsLoading ? (
+              <p className="events-empty">Loading events…</p>
+            ) : !contentError && selectedEvents.length === 0 ? (
+              <p className="events-empty">No {selectedStatus} events have been published yet.</p>
+            ) : !contentError ? (
+              <div className="event-results__list">
+                {selectedEvents.map((event) => {
+                  const metadata = [
+                    formatEventDate(event.date),
+                    event.time,
+                    event.location,
+                  ].filter(Boolean).join(' · ')
+                  return (
+                    <button
+                      className="event-entry"
+                      key={event.id ?? `${event.title}-${event.date}`}
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={() => setSelectedEvent(event)}
+                    >
+                      <span className="event-entry__title" role="heading" aria-level="3">{event.title}</span>
+                      {metadata && <span className="event-entry__meta">{metadata}</span>}
+                      {event.description && <span className="event-entry__description">{event.description}</span>}
+                    </button>
+                  )
+                })}
+              </div>
+            ) : null}
+          </section>
           <div className="events-gallery-action">
             <NavLink to="/gallery" className="btn btn--outline">View gallery</NavLink>
           </div>
@@ -90,14 +124,12 @@ export default function Events() {
         <DetailModal
           title={selectedEvent.title}
           image={selectedEvent.image}
-          imageAlt={selectedEvent.imageAlt}
-          action={{
-            label: 'View event gallery',
-            to: `/gallery#gallery-${selectedEvent.galleryTarget}`,
-          }}
+          imageAlt={selectedEvent.image ? `${selectedEvent.title} event photo` : ''}
+          imageClassName="detail-modal__image--event"
           onClose={() => setSelectedEvent(null)}
         >
-          <p>{selectedEvent.body}</p>
+          {selectedEventMetadata && <p className="event-detail__meta">{selectedEventMetadata}</p>}
+          {selectedEvent.description && <p>{selectedEvent.description}</p>}
         </DetailModal>
       )}
     </>

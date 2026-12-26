@@ -17,11 +17,11 @@ for (let index = 2; index < process.argv.length; index += 1) {
 const rl = readline.createInterface({ input, output })
 const username = args.get('username') || await rl.question('Admin username: ')
 const password = args.get('password') || await rl.question('Admin password: ', { hideEchoBack: true })
-const name = args.get('name') || await rl.question('Admin display name [Trustee]: ') || 'Trustee'
+const name = args.get('name') || await rl.question('Admin display name [Admin]: ') || 'Admin'
 rl.close()
 
-if (!username.trim() || password.length < 12) {
-  throw new Error('Username is required and the password must be at least 12 characters.')
+if (!username.trim() || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
+  throw new Error('Username is required and the password must be at least 8 characters and no more than 72 bytes.')
 }
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined })

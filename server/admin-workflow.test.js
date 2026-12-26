@@ -69,18 +69,57 @@ test('health and API routes return JSON rather than the SPA document', async () 
   assert.equal(missingApiRoute.data.success, false)
 })
 
-test('authenticated trustees can manage gallery, events, and announcements', async () => {
+test('authenticated trustees can manage content and read contact messages', async () => {
   const unauthenticated = await request('/api/admin/gallery')
   assert.equal(unauthenticated.response.status, 401)
+  const unauthenticatedMessages = await request('/api/admin/messages')
+  assert.equal(unauthenticatedMessages.response.status, 401)
+  const csrfResponse = await request('/api/csrf-token')
+  const csrfCookie = csrfResponse.response.headers.get('set-cookie').split(';')[0]
+  const csrfToken = csrfResponse.data.token
+  const unauthenticatedAccountUpdate = await request('/api/admin/account', {
+    method: 'PUT',
+    body: { username: 'admin', currentPassword: 'test-only-password', newPassword: 'updated-test-password' },
+    cookie: csrfCookie,
+    csrfToken,
+  })
+  assert.equal(unauthenticatedAccountUpdate.response.status, 401)
 
   const publicBefore = await request('/api/content')
   assert.equal(publicBefore.response.status, 200)
   assert.equal(publicBefore.data.gallery.length, 38)
   assert.ok(publicBefore.data.gallery.every((photo) => !photo.title && !photo.caption && !photo.event_date))
 
-  const csrfResponse = await request('/api/csrf-token')
-  const csrfCookie = csrfResponse.response.headers.get('set-cookie').split(';')[0]
-  const csrfToken = csrfResponse.data.token
+  const invalidContactMessage = await request('/api/contact', {
+    method: 'POST',
+    body: { name: '', email: 'sender@example.com', subject: '', message: '' },
+  })
+  assert.equal(invalidContactMessage.response.status, 400)
+  assert.equal(invalidContactMessage.data.field, 'name')
+
+  const contactMessage = await request('/api/contact', {
+    method: 'POST',
+    body: {
+      name: 'Contact Test Sender',
+      mobile: '+91 9876543210',
+      email: 'sender@example.com',
+      subject: 'Contact inbox workflow test',
+      message: 'A message for the trustee inbox.\nSecond line.',
+    },
+  })
+  assert.equal(contactMessage.response.status, 201)
+  assert.equal(contactMessage.data.success, true)
+
+  const optionalContactDetailsMessage = await request('/api/contact', {
+    method: 'POST',
+    body: {
+      name: 'Optional Details Sender',
+      subject: 'Optional contact details test',
+      message: 'A message without mobile or email.',
+    },
+  })
+  assert.equal(optionalContactDetailsMessage.response.status, 201)
+
   const loginWithoutCsrf = await request('/api/admin/login', {
     method: 'POST',
     body: { username: 'test-trustee', password: 'test-only-password' },
@@ -104,6 +143,79 @@ test('authenticated trustees can manage gallery, events, and announcements', asy
   })
   assert.equal(restoredSession.response.status, 200)
   assert.equal(restoredSession.data.admin.username, 'test-trustee')
+
+  const rejectedAccountUpdate = await request('/api/admin/account', {
+    method: 'PUT',
+    body: { username: 'admin', currentPassword: 'incorrect-password', newPassword: 'Change9!?' },
+    cookie,
+    csrfToken,
+  })
+  assert.equal(rejectedAccountUpdate.response.status, 400)
+
+  const accountUpdate = await request('/api/admin/account', {
+    method: 'PUT',
+    body: { username: 'admin', currentPassword: 'test-only-password', newPassword: 'Change9!?' },
+    cookie,
+    csrfToken,
+  })
+  assert.equal(accountUpdate.response.status, 200)
+  assert.equal(accountUpdate.data.admin.username, 'admin')
+  assert.equal(accountUpdate.data.admin.name, 'Admin')
+  const updatedSession = await request('/api/admin/session', { cookie, origin: process.env.RENDER_EXTERNAL_URL })
+  assert.equal(updatedSession.data.admin.username, 'admin')
+
+  const oldCredentials = await request('/api/admin/login', {
+    method: 'POST',
+    body: { username: 'test-trustee', password: 'test-only-password' },
+    cookie: csrfCookie,
+    csrfToken,
+    origin: process.env.RENDER_EXTERNAL_URL,
+  })
+  assert.equal(oldCredentials.response.status, 401)
+  const newCredentials = await request('/api/admin/login', {
+    method: 'POST',
+    body: { username: 'admin', password: 'Change9!?' },
+    cookie: csrfCookie,
+    csrfToken,
+    origin: process.env.RENDER_EXTERNAL_URL,
+  })
+  assert.equal(newCredentials.response.status, 200)
+
+  const inbox = await request('/api/admin/messages', {
+    cookie,
+    origin: process.env.RENDER_EXTERNAL_URL,
+  })
+  assert.equal(inbox.response.status, 200)
+  assert.equal(inbox.data.items.length, 2)
+  const storedMessage = inbox.data.items.find((item) => item.subject === 'Contact inbox workflow test')
+  assert.ok(storedMessage)
+  assert.equal(storedMessage.name, 'Contact Test Sender')
+  assert.equal(storedMessage.mobile, '+91 9876543210')
+  assert.equal(storedMessage.email, 'sender@example.com')
+  assert.equal(storedMessage.message, 'A message for the trustee inbox.\nSecond line.')
+
+  const storedOptionalMessage = inbox.data.items.find((item) => item.subject === 'Optional contact details test')
+  assert.ok(storedOptionalMessage)
+  assert.equal(storedOptionalMessage.mobile, null)
+  assert.equal(storedOptionalMessage.email, '')
+
+  const deleteMessage = await request(`/api/admin/messages/${storedMessage.id}`, {
+    method: 'DELETE',
+    cookie,
+    csrfToken,
+  })
+  assert.equal(deleteMessage.response.status, 200)
+  const deleteOptionalMessage = await request(`/api/admin/messages/${storedOptionalMessage.id}`, {
+    method: 'DELETE',
+    cookie,
+    csrfToken,
+  })
+  assert.equal(deleteOptionalMessage.response.status, 200)
+  const emptyInbox = await request('/api/admin/messages', {
+    cookie,
+    origin: process.env.RENDER_EXTERNAL_URL,
+  })
+  assert.equal(emptyInbox.data.items.length, 0)
 
   const blockedWithoutCsrf = await request('/api/admin/logout', { method: 'POST', cookie })
   assert.equal(blockedWithoutCsrf.response.status, 403)

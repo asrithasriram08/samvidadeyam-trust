@@ -141,6 +141,38 @@ export function validateAnnouncementInput(input = {}) {
   }
 }
 
+export function validateContactInput(input = {}) {
+  const name = sanitizeText(input.name, 120)
+  const mobile = sanitizeText(input.mobile, 40)
+  const email = sanitizeText(input.email, 254)
+  const subject = sanitizeText(input.subject, 200)
+  const message = String(input.message ?? '').replace(/\u0000/g, '').replace(/\r\n?/g, '\n').trim().slice(0, 5000)
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+  if (!name) return { ok: false, field: 'name', message: 'Name is required.' }
+  if (email && !emailPattern.test(email)) return { ok: false, field: 'email', message: 'Invalid email.' }
+  if (!subject) return { ok: false, field: 'subject', message: 'Subject is required.' }
+  if (!message) return { ok: false, field: 'message', message: 'Message is required.' }
+
+  return { ok: true, data: { name, mobile, email, subject, message } }
+}
+
+export function validateAdminAccountInput(input = {}) {
+  const username = sanitizeText(input.username, 80)
+  const currentPassword = String(input.currentPassword || '')
+  const newPassword = String(input.newPassword || '')
+
+  if (!/^[a-zA-Z0-9._-]{3,80}$/.test(username)) {
+    return { ok: false, message: 'Username must be 3–80 characters using letters, numbers, dots, underscores, or hyphens.' }
+  }
+  if (!currentPassword) return { ok: false, message: 'Current password is required.' }
+  if (newPassword.length < 8 || Buffer.byteLength(newPassword, 'utf8') > 72) {
+    return { ok: false, message: 'New password must be at least 8 characters and no more than 72 bytes.' }
+  }
+
+  return { ok: true, data: { username, currentPassword, newPassword } }
+}
+
 export function verifyPassword(password, hash) {
   if (!password || !hash) return false
   return bcrypt.compareSync(password, hash)
