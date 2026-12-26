@@ -22,14 +22,12 @@ function groupGalleryPhotos(photos) {
     if (!groups.has(key)) {
       groups.set(key, {
         title: album,
-        note: String(photo.caption || '').trim(),
         image: photo.image,
         main: photo.image,
         images: [],
       })
     }
     const group = groups.get(key)
-    if (!group.note && photo.caption) group.note = String(photo.caption).trim()
     group.images.push(photo)
   })
 
@@ -233,7 +231,6 @@ export default function Gallery() {
                   onClick={() => item.images?.length > 0 && setSelectedGalleryItem(item)}
                 >
                   <h2>{item.title}</h2>
-                  {item.note && <p>{item.note}</p>}
                 </button>
               </div>
             ))}
